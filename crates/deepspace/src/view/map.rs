@@ -75,9 +75,7 @@ pub(crate) fn sidebar(app: &App) -> Element<'_, Message> {
     let cleanup = sizes
         .map(|l| l.cleanup.iter().map(|g| g.size).sum())
         .filter(|&s: &u64| s > 0);
-    let dupe_waste = Some(app.dupes.wasted)
-        .filter(|_| app.dupes.is_done())
-        .filter(|&s| s > 0);
+    let dupe_waste = (app.dupes.is_done() && app.dupes.wasted > 0).then_some(app.dupes.wasted);
     let mut pages = column::with_capacity(6)
         .spacing(sp.space_xxxs)
         .push(nav("folder-symbolic", "Overview", Page::Map, None))
