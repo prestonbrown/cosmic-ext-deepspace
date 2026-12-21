@@ -1,0 +1,72 @@
+.TH COSMIC-EXT-DEEPSPACE 1 "December 2026" "cosmic-ext-deepspace 0.1.0" "User Commands"
+.SH NAME
+cosmic-ext-deepspace \- disk usage viewer for the COSMIC desktop
+.SH SYNOPSIS
+.B cosmic-ext-deepspace
+.RI [ FOLDER ]
+.br
+.B cosmic-ext-deepspace
+.RB [ \-\-version | \-\-help ]
+.SH DESCRIPTION
+Deepspace shows what fills a folder or a whole disk as a sunburst chart or a treemap beside a list of the largest items.
+It suggests cleanups (build folders, app, browser and editor caches, package caches, Flatpak leftovers, old downloads, the Trash),
+lists the largest and oldest files, finds duplicate files, searches by name, and shows what grew since the last scan of the same folder.
+.PP
+Marked items are reviewed first and go to the Trash unless permanent deletion is chosen and confirmed.
+Scanning folders and deleting items your account may not touch asks for the administrator password through
+.BR pkexec (1).
+.SH OPTIONS
+.TP
+.I FOLDER
+Scan this folder as soon as the window opens.
+.TP
+.BR \-\-version ", " \-V
+Print the version.
+.TP
+.BR \-\-help ", " \-h
+Print the usage.
+.SH FILES
+.TP
+.I /usr/libexec/cosmic-ext-deepspace/dspace-scan
+Scans folders as the administrator. Started through pkexec; it also runs on its own (see below).
+.TP
+.I /usr/libexec/cosmic-ext-deepspace/dspace-remove
+Deletes the confirmed items as the administrator. It only runs through pkexec.
+.TP
+.I ~/.local/state/deepspace/history
+Folder names and sizes of the last ten scans, used to show what grew.
+.TP
+.I ~/.local/state/deepspace/prefs.json
+Whether the overview shows the sunburst or the treemap.
+.SH THE SCANNER
+.B dspace-scan
+.RB [ \-\-json | \-\-tree ]
+.RB [ \-\-apparent ]
+.RB [ \-\-cross\-mounts ]
+.RB [ \-\-depth\~\fIN\fR ]
+.RB [ \-q ]
+.I ROOT
+.PP
+Prints the size tree of
+.I ROOT
+in the terminal.
+.B \-\-json
+writes one JSON event per line.
+.B \-\-tree
+writes the binary tree the program reads.
+.B \-\-apparent
+counts file length instead of allocated space.
+.B \-\-cross\-mounts
+descends into other file systems.
+.B \-\-depth
+limits the printed tree (default 32).
+.B \-q
+hides progress on standard error.
+.SH ENVIRONMENT
+.TP
+.B PATH
+The program looks for
+.BR bwrap (1)
+here. External thumbnailers run only inside bubblewrap; without it, no thumbnails from them are made.
+.SH SEE ALSO
+Project page: https://github.com/prestonbrown/cosmic-ext-deepspace

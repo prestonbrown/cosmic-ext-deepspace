@@ -1,0 +1,90 @@
+name: Release
+
+# A v* tag builds, checks and publishes. A manual run (Actions > Release > Run workflow)
+# builds and checks the same way and attaches the files to the run, but publishes nothing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    # The .deb must link against the oldest glibc it is installed on, so it is built on
+    # Ubuntu 24.04 and never on a newer machine.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tag, crate, changelog and metainfo agree
+        run: tools/check-version.sh "$GITHUB_REF_NAME"
+        if: github.ref_type == 'tag'
+
+      - name: Versions agree
+        run: tools/check-version.sh
+        if: github.ref_type != 'tag'
+
+      - name: Install system packages
+        run: tools/build-deb.sh deps
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      # No compositor and no session bus here: nothing may depend on either.
+      - name: Tests
+        run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace
+
+      - name: Tests skipped by name
+        run: |
+          cargo test --locked --release --workspace -- --ignored --list 2>/dev/null | grep ': test$' | sed 's/: test$//' | while read -r name; do
+            echo "::notice::skipped (#[ignore], needs a real desktop or home folder): $name"
+          done
+
+      - name: Third-party licenses are current and compatible
+        run: scripts/gen-third-party.py --check
+
+      - name: Build the .deb
+        run: tools/build-deb.sh
+
+      - name: Lintian
+        run: |
+          sudo apt-get install -y --no-install-recommends lintian
+          lintian --fail-on error,warning --display-info dist/*.deb
+
+      - name: Install, run and remove on Ubuntu 24.04
+        run: tools/check-deb.sh dist/cosmic-ext-deepspace_*.deb ubuntu:24.04
+
+      - name: Install, run and remove on Debian 13
+        run: tools/check-deb.sh dist/cosmic-ext-deepspace_*.deb debian:13
+
+      - name: Checksums
+        run: cd dist && sha256sum -- *.deb > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist/*
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-files
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Deepspace ${GITHUB_REF_NAME#v}" --generate-notes --prerelease

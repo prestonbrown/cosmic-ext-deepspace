@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Deepspace</vendor>
+  <vendor_url>https://github.com/prestonbrown/cosmic-ext-deepspace</vendor_url>
+
+  <action id="io.github.prestonbrown.cosmic-ext-deepspace.scan">
+    <description>Scan every folder on a disk</description>
+    <message>Authentication is required to see the folders your account can't open.</message>
+    <icon_name>io.github.prestonbrown.cosmic-ext-deepspace</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cosmic-ext-deepspace/dspace-scan</annotate>
+  </action>
+
+  <action id="io.github.prestonbrown.cosmic-ext-deepspace.remove">
+    <description>Delete files your account can't remove</description>
+    <message>Authentication is required to delete the items you confirmed. They will not go to the Trash.</message>
+    <icon_name>io.github.prestonbrown.cosmic-ext-deepspace</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cosmic-ext-deepspace/dspace-remove</annotate>
+  </action>
+</policyconfig>

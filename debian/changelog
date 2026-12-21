@@ -1,0 +1,17 @@
+cosmic-ext-deepspace (0.1.0) unstable; urgency=medium
+
+  * First public release.
+  * Scans a folder or a whole disk with several threads and shows it as a
+    sunburst chart or a treemap beside a list of the largest items.
+  * Suggests cleanups (build folders, app, browser and editor caches, package
+    caches, Flatpak leftovers, old downloads, the Trash), finds the largest
+    files, old files and duplicates, searches by name, and shows what grew
+    since the last scan of the same folder.
+  * Shows a progress bar while scanning, measured against the last scan of
+    the same folder or disk.
+  * Marked items are reviewed first and go to the Trash unless permanent
+    deletion is chosen and confirmed.
+  * Scans folders and deletes items your account may not, through pkexec with
+    the administrator password.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sun, 20 Dec 2026 12:00:00 -0500

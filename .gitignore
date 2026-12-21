@@ -1,0 +1,14 @@
+/target
+build-aux/flatpak/cargo-sources.json
+build-aux/flatpak/build
+/.worktrees
+*-REPORT.md
+/dist
+/.cargo/
+/.cargo-vendor/
+__pycache__/
+debian/cosmic-ext-deepspace/
+debian/.debhelper/
+debian/files
+debian/*.substvars
+debian/debhelper-build-stamp

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Deepspace
+GenericName=Disk Usage
+Comment=See what fills your disks and clean them up
+Keywords=disk;space;usage;storage;cleanup;sunburst;files;folders;
+Exec=cosmic-ext-deepspace %f
+Icon=io.github.prestonbrown.cosmic-ext-deepspace
+Terminal=false
+Categories=System;Filesystem;
+MimeType=inode/directory;
+StartupNotify=true
+StartupWMClass=io.github.prestonbrown.cosmic-ext-deepspace

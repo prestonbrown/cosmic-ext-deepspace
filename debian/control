@@ -1,0 +1,29 @@
+Source: cosmic-ext-deepspace
+Section: utils
+Priority: optional
+Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+Build-Depends:
+    debhelper-compat (=13),
+    just (>= 1.13),
+    libxkbcommon-dev,
+    pkg-config,
+    rust-all,
+Standards-Version: 4.6.2
+Homepage: https://github.com/prestonbrown/cosmic-ext-deepspace
+Vcs-Browser: https://github.com/prestonbrown/cosmic-ext-deepspace
+Vcs-Git: https://github.com/prestonbrown/cosmic-ext-deepspace.git
+Rules-Requires-Root: no
+
+Package: cosmic-ext-deepspace
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, ${shlibs:Depends}, libwayland-client0, libxkbcommon0
+Recommends: bubblewrap, pkexec
+Suggests: cosmic-ext-previewer
+Description: Disk usage viewer for the COSMIC(TM) desktop
+ Deepspace shows what fills a folder or a whole disk as a sunburst chart
+ beside a list of the largest items. It suggests cleanups, lists the
+ largest and oldest files, and shows what grew since the last scan.
+ .
+ Marked items are reviewed first and go to the Trash unless permanent
+ deletion is chosen and confirmed. Scanning folders and deleting items your
+ account may not touch asks for the administrator password through pkexec.

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.prestonbrown.cosmic-ext-deepspace</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Deepspace</name>
+  <summary>Disk usage viewer for the COSMIC™ desktop</summary>
+
+  <developer id="io.github.prestonbrown">
+    <name>Preston Brown</name>
+  </developer>
+
+  <description>
+    <p>
+      Shows what fills a folder or a whole disk as a sunburst chart beside a
+      list of the largest items, and helps free space safely.
+    </p>
+    <ul>
+      <li>Scans millions of files in seconds</li>
+      <li>Sunburst chart or treemap of any folder</li>
+      <li>Cleanup suggestions: build folders, app, browser and editor caches, package caches, Flatpak leftovers, old downloads, the Trash</li>
+      <li>Largest files and old files with charts and filters, and search by name</li>
+      <li>Duplicate files found byte for byte, with the oldest copy kept</li>
+      <li>What grew since the last scan of the same folder</li>
+      <li>A whole disk shows its free space and the space the scan could not see</li>
+      <li>Marked items are reviewed before anything is removed, and go to the Trash unless permanent deletion is chosen and confirmed</li>
+      <li>Scanning, and deleting what your account may not, with the administrator password</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-deepspace.desktop</launchable>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>A folder as a sunburst beside its largest items</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/overview.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The same folder as a treemap</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/treemap.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Cleanup suggestions</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/cleanup.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The largest files, by type</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/largest.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Duplicate files, with the oldest copy kept</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/duplicates.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Marked items are reviewed before removal</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/review.png</image>
+    </screenshot>
+  </screenshots>
+
+  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
+  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-deepspace/issues</url>
+  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <requires>
+    <display_length compare="ge">420</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <provides>
+    <binary>cosmic-ext-deepspace</binary>
+  </provides>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-20"/>
+  </releases>
+</component>
