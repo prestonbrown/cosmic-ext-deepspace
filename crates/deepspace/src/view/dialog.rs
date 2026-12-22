@@ -44,7 +44,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
     };
     let total = format_size(r.chosen_size());
     let count = items(r.chosen().count() as u64);
-    let d = widget::dialog().width(Length::Fixed(620.0));
+    let d = widget::dialog().width(Length::Fill).max_width(620.0);
     match &r.stage {
         Stage::Choose => {
             let mut list = column::with_capacity(r.items.len()).spacing(sp.space_xxxs);

@@ -12,41 +12,31 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                     .push(container(crumbs(app)).width(Length::Fill))
                     .push(chart_switch(app));
                 let chart = column::with_capacity(2).push(top).push(chart(app));
-                let wide = size.width
-                    - if size.width >= WITH_SIDEBAR {
-                        SIDEBAR_W
-                    } else {
-                        0.0
-                    };
-                if wide >= SIDE_BY_SIDE {
+                if size.width >= SIDE_BY_SIDE {
                     row::with_capacity(2)
                         .spacing(sp.space_xs)
                         .push(chart.width(Length::Fill))
-                        .push(panel(app).width(Length::Fixed(PANEL_W)))
+                        .push(panel(app, false).width(Length::Fixed(PANEL_W)))
                         .into()
                 } else {
                     column::with_capacity(2)
-                        .push(chart.height(Length::FillPortion(3)))
+                        .spacing(sp.space_xs)
+                        .push(chart.height(Length::FillPortion(1)))
                         .push(
-                            panel(app)
+                            panel(app, true)
                                 .width(Length::Fill)
-                                .height(Length::FillPortion(2)),
+                                .height(Length::FillPortion(1)),
                         )
                         .into()
                 }
             }
-            page => finder(app, page),
+            page => finder(app, page, size),
         };
-        let mut r = row::with_capacity(2).spacing(sp.space_xs).padding([
-            0,
-            sp.space_xs,
-            sp.space_xs,
-            sp.space_xs,
-        ]);
-        if size.width >= WITH_SIDEBAR {
-            r = r.push(sidebar(app));
-        }
-        r.push(main).into()
+        // An open page list already keeps its own distance.
+        let left = if app.nav_open() { 0 } else { sp.space_xs };
+        container(main)
+            .padding([0, sp.space_xs, sp.space_xs, left])
+            .into()
     })
     .into()
 }
@@ -133,10 +123,13 @@ pub(crate) fn sidebar(app: &App) -> Element<'_, Message> {
             .class(theme::Container::Card),
         );
     }
-    container(col)
-        .width(Length::Fixed(SIDEBAR_W))
-        .height(Length::Fill)
-        .into()
+    // Over the content of a condensed window the list takes its whole width.
+    let width = if app.condensed() {
+        Length::Fill
+    } else {
+        Length::Fixed(SIDEBAR_W)
+    };
+    container(col).width(width).height(Length::Fill).into()
 }
 
 pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
@@ -285,12 +278,21 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
     )
 }
 
-pub(crate) fn panel(app: &App) -> widget::Container<'_, Message, cosmic::Theme, cosmic::Renderer> {
+/// The folder's details and its items. `compact` keeps the details to two
+/// lines, so the list has room under a chart.
+pub(crate) fn panel(
+    app: &App,
+    compact: bool,
+) -> widget::Container<'_, Message, cosmic::Theme, cosmic::Renderer> {
     let sp = theme::spacing();
     let b = &app.browse;
     let mut col = column::with_capacity(4).spacing(sp.space_xs);
     if let Some(d) = b.selected.as_ref().or(b.folder.as_ref()) {
-        col = col.push(details(app, d));
+        col = col.push(if compact {
+            compact_details(app, d)
+        } else {
+            details(app, d)
+        });
     }
     if let Some(note) = unseen(app) {
         col = col.push(note);
@@ -437,6 +439,30 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
             "Some of this folder can't be read, so it may be larger",
         ));
     }
+    let actions = actions(app, d);
+    container(col.push(actions))
+        .padding([sp.space_xxs, sp.space_xxs])
+        .into()
+}
+
+/// The name, size and actions of an item, without its picture and facts.
+pub(crate) fn compact_details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    let head = row::with_capacity(2)
+        .spacing(sp.space_s)
+        .align_y(Alignment::Center)
+        .push(one_line(text::heading(d.name.as_str())).width(Length::Fill))
+        .push(text::title4(format_size(d.size)));
+    column::with_capacity(2)
+        .spacing(sp.space_xxxs)
+        .push(head)
+        .push(actions(app, d))
+        .into()
+}
+
+/// The buttons that act on one item.
+fn actions<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
+    let sp = theme::spacing();
     let act = |name: &'static str, label: &'static str, m: Message| {
         tip(button::icon(icon::from_name(name)).on_press(m), label)
     };
@@ -474,9 +500,7 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
     if d.id != ROOT {
         actions = actions.push(mark_button(app, d.id));
     }
-    container(col.push(actions))
-        .padding([sp.space_xxs, sp.space_xxs])
-        .into()
+    actions.into()
 }
 
 pub(crate) fn mark_button(app: &App, id: scanner::NodeId) -> Element<'_, Message> {

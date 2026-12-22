@@ -6,7 +6,7 @@ use crate::dupes::{self, Phase};
 static MIN_SIZE_NAMES: std::sync::LazyLock<Vec<&'static str>> =
     std::sync::LazyLock::new(|| dupes::MIN_SIZES.iter().map(|&(_, n)| n).collect());
 
-pub(crate) fn duplicates(app: &App) -> Element<'_, Message> {
+pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> {
     let sp = theme::spacing();
     let body: Element<'_, Message> = if app.scanning() {
         container(text::body("Available when the scan is done"))
@@ -28,17 +28,12 @@ pub(crate) fn duplicates(app: &App) -> Element<'_, Message> {
         }
         col.into()
     };
-    row::with_capacity(2)
-        .spacing(sp.space_xs)
-        .push(
-            container(body)
-                .padding(sp.space_s)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .class(theme::Container::Card),
-        )
-        .push(side_details(app))
-        .into()
+    let list = container(body)
+        .padding(sp.space_s)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .class(theme::Container::Card);
+    with_details(app, list.into(), size)
 }
 
 fn controls(app: &App) -> Element<'_, Message> {
@@ -87,12 +82,11 @@ fn controls(app: &App) -> Element<'_, Message> {
             } else {
                 "Find duplicates"
             };
-            r = r.push(widget::space::horizontal().width(sp.space_s));
             r = r.push(button::suggested(label).on_press(Message::DupesFind));
             if matches!(d.phase, Phase::Stopped) {
                 r = r.push(text::caption("Stopped"));
             }
-            r.into()
+            r.wrap().into()
         }
     }
 }

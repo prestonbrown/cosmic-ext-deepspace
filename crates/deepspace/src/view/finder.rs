@@ -5,10 +5,10 @@ use std::sync::LazyLock;
 
 // ---- finder pages
 
-pub(crate) fn finder(app: &App, page: Page) -> Element<'_, Message> {
+pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element<'_, Message> {
     let sp = theme::spacing();
     if page == Page::Duplicates {
-        return duplicates(app);
+        return duplicates(app, size);
     }
     let Some(lists) = &app.lists else {
         let wait = if app.scanning() {
@@ -34,8 +34,8 @@ pub(crate) fn finder(app: &App, page: Page) -> Element<'_, Message> {
             "Largest first.",
             &app.found,
         ),
-        Page::Cleanup => return cleanup(app, lists),
-        Page::Grew => return grew(app),
+        Page::Cleanup => return cleanup(app, lists, size),
+        Page::Grew => return grew(app, size),
         Page::Map | Page::Duplicates => unreachable!("not a list page"),
     };
     let list_filter = app.filters.get(page);
@@ -48,21 +48,43 @@ pub(crate) fn finder(app: &App, page: Page) -> Element<'_, Message> {
         .spacing(sp.space_xxs)
         .push(text::title4(title))
         .push(text::caption(about));
-    if let Some(chart) = chart {
+    if let Some(chart) = chart.filter(|_| room_for_chart(size)) {
         body = body.push(pagechart::widget(chart));
     }
     body = body.push(filter_bar(page, list_filter));
-    row::with_capacity(2)
-        .spacing(sp.space_xs)
-        .push(
-            container(body.push(file_list(app, rows, false)))
-                .padding(sp.space_s)
+    let list = container(body.push(file_list(app, rows, false)))
+        .padding(sp.space_s)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .class(theme::Container::Card);
+    with_details(app, list.into(), size)
+}
+
+/// A page's list with the selected item's details beside it, or under it when
+/// there is no room beside.
+pub(crate) fn with_details<'a>(
+    app: &'a App,
+    list: Element<'a, Message>,
+    size: cosmic::iced::Size,
+) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    if size.width >= SIDE_BY_SIDE {
+        return row::with_capacity(2)
+            .spacing(sp.space_xs)
+            .push(list)
+            .push(side_details(app))
+            .into();
+    }
+    let mut col = column::with_capacity(2).spacing(sp.space_xs).push(list);
+    if let Some(d) = &app.browse.selected {
+        col = col.push(
+            container(compact_details(app, d))
+                .padding(sp.space_xs)
                 .width(Length::Fill)
-                .height(Length::Fill)
                 .class(theme::Container::Card),
-        )
-        .push(side_details(app))
-        .into()
+        );
+    }
+    col.into()
 }
 
 pub(crate) fn side_details(app: &App) -> Element<'_, Message> {
@@ -133,7 +155,7 @@ fn filter_bar<'a>(page: Page, f: ListFilter) -> Element<'a, Message> {
     }
     let clear =
         button::standard("Clear").on_press_maybe((!f.is_any()).then_some(edit(FilterEdit::Clear)));
-    bar.push(clear).into()
+    bar.push(clear).wrap().into()
 }
 
 /// What a chart bar has narrowed the list to, and how to undo it.
@@ -215,7 +237,11 @@ pub(crate) fn file_list_of<'a>(
     widget::scrollable(col).height(Length::Fill).into()
 }
 
-pub(crate) fn cleanup<'a>(app: &'a App, lists: &'a lists::Lists) -> Element<'a, Message> {
+pub(crate) fn cleanup<'a>(
+    app: &'a App,
+    lists: &'a lists::Lists,
+    size: cosmic::iced::Size,
+) -> Element<'a, Message> {
     let sp = theme::spacing();
     if lists.cleanup.is_empty() && lists.commands.is_empty() {
         return container(text::body("Nothing to clean up in this folder"))
@@ -276,7 +302,7 @@ pub(crate) fn cleanup<'a>(app: &'a App, lists: &'a lists::Lists) -> Element<'a, 
         );
     }
     let right: Element<'a, Message> = match lists.cleanup.get(current) {
-        Some(g) => group_pane(app, g),
+        Some(g) => group_pane(app, g, size.width < GROUPS_BESIDE),
         None => commands(&lists.commands),
     };
     let intro = text::caption("Nothing is picked for you. Tick what you want gone, then review.");
@@ -284,24 +310,41 @@ pub(crate) fn cleanup<'a>(app: &'a App, lists: &'a lists::Lists) -> Element<'a, 
     if let Some(k) = only {
         side = side.push(chip(Filter::Kind(k), "Showing one kind".into()));
     }
-    let lists_row = row::with_capacity(2)
-        .spacing(sp.space_xs)
-        .push(
-            container(side.push(widget::scrollable(groups).height(Length::Fill)))
-                .padding(sp.space_s)
-                .width(Length::Fixed(300.0))
-                .height(Length::Fill)
-                .class(theme::Container::Card),
-        )
-        .push(
-            container(right)
-                .padding(sp.space_s)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .class(theme::Container::Card),
-        );
+    let pane = container(right)
+        .padding(sp.space_s)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .class(theme::Container::Card);
+    let lists_row: Element<'a, Message> = if size.width < GROUPS_BESIDE {
+        let names: Vec<String> = visible
+            .iter()
+            .map(|&i| match lists.cleanup.get(i) {
+                Some(g) => format!("{} · {}", lists::title(g.kind), format_size(g.size)),
+                None => "Commands".into(),
+            })
+            .collect();
+        let at = visible.iter().position(|&i| i == current);
+        let menu = widget::dropdown(names, at, move |n| Message::Group(visible[n]));
+        let mut col = column::with_capacity(3).spacing(sp.space_xs).push(menu);
+        if let Some(k) = only {
+            col = col.push(chip(Filter::Kind(k), "Showing one kind".into()));
+        }
+        col.push(pane).into()
+    } else {
+        row::with_capacity(2)
+            .spacing(sp.space_xs)
+            .push(
+                container(side.push(widget::scrollable(groups).height(Length::Fill)))
+                    .padding(sp.space_s)
+                    .width(Length::Fixed(300.0))
+                    .height(Length::Fill)
+                    .class(theme::Container::Card),
+            )
+            .push(pane)
+            .into()
+    };
     let mut page = column::with_capacity(2).spacing(sp.space_xs);
-    if !lists.cleanup.is_empty() {
+    if !lists.cleanup.is_empty() && room_for_chart(size) {
         page = page.push(
             container(pagechart::widget(pagechart::cleanup(
                 lists,
@@ -316,20 +359,31 @@ pub(crate) fn cleanup<'a>(app: &'a App, lists: &'a lists::Lists) -> Element<'a, 
 }
 
 /// The head and the tick list of one group of removable items.
-fn group_pane<'a>(app: &'a App, g: &'a lists::Group) -> Element<'a, Message> {
+fn group_pane<'a>(app: &'a App, g: &'a lists::Group, narrow: bool) -> Element<'a, Message> {
     let sp = theme::spacing();
     let ids: Vec<_> = g.rows.iter().map(|r| r.id).collect();
-    let head = row::with_capacity(3)
+    let about = column::with_capacity(2)
+        .push(text::title4(lists::title(g.kind)))
+        .push(text::caption(lists::about(g.kind)))
+        .width(Length::Fill);
+    let picks = row::with_capacity(2)
         .spacing(sp.space_xs)
-        .align_y(Alignment::Center)
-        .push(
-            column::with_capacity(2)
-                .push(text::title4(lists::title(g.kind)))
-                .push(text::caption(lists::about(g.kind)))
-                .width(Length::Fill),
-        )
         .push(button::standard("Pick all").on_press(Message::MarkAll(ids.clone())))
         .push(button::standard("Pick none").on_press(Message::UnmarkAll(ids)));
+    let head: Element<'a, Message> = if narrow {
+        column::with_capacity(2)
+            .spacing(sp.space_xs)
+            .push(about)
+            .push(picks)
+            .into()
+    } else {
+        row::with_capacity(2)
+            .spacing(sp.space_xs)
+            .align_y(Alignment::Center)
+            .push(about)
+            .push(picks)
+            .into()
+    };
     column::with_capacity(2)
         .spacing(sp.space_s)
         .push(head)
@@ -375,7 +429,7 @@ fn commands(list: &[scanner::CleanupCommand]) -> Element<'_, Message> {
     widget::scrollable(col).height(Length::Fill).into()
 }
 
-pub(crate) fn grew(app: &App) -> Element<'_, Message> {
+pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> {
     let sp = theme::spacing();
     let Some(g) = &app.grew else {
         let wait = if app.walk.as_ref().is_some_and(|w| w.progress().canceled) {
@@ -436,7 +490,9 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
             container(text::body("No folder of 10 MiB or more changed size")).center(Length::Fill),
         );
     } else if !g.changes.is_empty() {
-        col = col.push(pagechart::widget(pagechart::grew(g, &root)));
+        if room_for_chart(size) {
+            col = col.push(pagechart::widget(pagechart::grew(g, &root)));
+        }
         col = col.push(widget::scrollable(list).height(Length::Fill));
     }
     container(col)

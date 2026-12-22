@@ -34,16 +34,25 @@ pub use dialog::review;
 use dialog::*;
 use duplicates::*;
 use finder::*;
+pub(crate) use map::sidebar;
 use map::*;
 use start::*;
 
 pub(crate) const PANEL_W: f32 = 340.0;
 pub(crate) const SIDEBAR_W: f32 = 220.0;
-/// Below this width the sidebar is left out.
+/// Below this window width the page list starts closed.
 pub(crate) const WITH_SIDEBAR: f32 = 980.0;
 pub(crate) const PLACES_W: f32 = 420.0;
-/// Below this width the list goes under the chart.
+/// Below this page width the list goes under the chart, and the details
+/// under a list.
 pub(crate) const SIDE_BY_SIDE: f32 = 760.0;
+/// Below this page width the cleanup groups become a menu.
+pub(crate) const GROUPS_BESIDE: f32 = 640.0;
+
+/// Whether a page of this size has room for its chart above its list.
+pub(crate) fn room_for_chart(size: cosmic::iced::Size) -> bool {
+    size.width >= 500.0 && size.height >= 620.0
+}
 
 pub(crate) fn one_line<'a>(t: widget::Text<'a, cosmic::Theme>) -> widget::Text<'a, cosmic::Theme> {
     t.wrapping(Wrapping::None)
@@ -89,13 +98,13 @@ pub(crate) fn header_center(app: &App) -> Vec<Element<'_, Message>> {
     }
     let input = widget::search_input("Find by name", app.query.as_str())
         .on_input(Message::Search)
-        .width(Length::Fixed(300.0));
+        .width(Length::Fill);
     let input = if app.query.is_empty() {
         input
     } else {
         input.on_clear(Message::Search(String::new()))
     };
-    vec![input.into()]
+    vec![container(input).max_width(300.0).into()]
 }
 
 pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {

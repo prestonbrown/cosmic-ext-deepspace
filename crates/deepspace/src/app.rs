@@ -16,6 +16,7 @@ use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
 use cosmic::widget::about::About;
+use cosmic::widget::nav_bar;
 use cosmic::{Application, Element};
 use scanner::{CleanupDirs, Disk, NodeId, NodeKind, Walk, WalkOptions, WalkProgress, ROOT};
 use scanner::{Removal, Target};
@@ -168,6 +169,11 @@ pub struct App {
     core: Core,
     pub(crate) about: About,
     pub menu_open: bool,
+    /// Holds no entries: its presence gives the header the toggle that opens
+    /// the page list, which the view draws itself.
+    nav: nav_bar::Model,
+    /// Whether the window has room for the page list beside a page.
+    wide: Option<bool>,
     pub drawer: Drawer,
     pub home: PathBuf,
     pub recents: Vec<PathBuf>,
@@ -247,6 +253,16 @@ struct Timing {
 }
 
 impl App {
+    /// Whether the window is so narrow that the page list covers the page.
+    pub(crate) fn condensed(&self) -> bool {
+        self.core.is_condensed()
+    }
+
+    /// Whether the page list is on screen.
+    pub(crate) fn nav_open(&self) -> bool {
+        self.core.nav_bar_active()
+    }
+
     pub fn scanning(&self) -> bool {
         self.progress.is_some_and(|p| !p.done)
     }
@@ -919,6 +935,9 @@ impl App {
                 self.page = page;
                 self.filter = None;
                 self.hovered = None;
+                if self.core.is_condensed() {
+                    self.core.nav_bar_set_toggled(false);
+                }
             }
             Message::Grew(scan_id, grew) => {
                 if scan_id == self.scan_id {
@@ -1360,6 +1379,8 @@ impl Application for App {
             core,
             about: view::about_info(),
             menu_open: false,
+            nav: nav_bar::Model::default(),
+            wide: None,
             drawer: Drawer::default(),
             home: home(),
             recents: recents::load(),
@@ -1416,6 +1437,27 @@ impl Application for App {
         (app, task)
     }
 
+    fn nav_model(&self) -> Option<&nav_bar::Model> {
+        self.walk.as_ref().map(|_| &self.nav)
+    }
+
+    fn nav_bar(&self) -> Option<Element<'_, cosmic::Action<Message>>> {
+        let show = self.walk.is_some() && self.core.nav_bar_active();
+        show.then(|| view::sidebar(self).map(cosmic::Action::App))
+    }
+
+    /// The page list starts open in a wide window and closed in a narrow one.
+    fn on_window_resize(&mut self, id: window::Id, width: f32, _height: f32) {
+        if self.core.main_window_id() != Some(id) {
+            return;
+        }
+        let wide = width >= view::WITH_SIDEBAR;
+        if self.wide != Some(wide) {
+            self.wide = Some(wide);
+            self.core.nav_bar_set_toggled(wide);
+        }
+    }
+
     fn header_start(&self) -> Vec<Element<'_, Message>> {
         view::header_start(self)
     }
@@ -1447,6 +1489,10 @@ impl Application for App {
         }
         if self.core.window.show_context {
             self.core.window.show_context = false;
+            return Task::none();
+        }
+        if self.core.is_condensed() && self.core.nav_bar_active() {
+            self.core.nav_bar_set_toggled(false);
             return Task::none();
         }
         if !self.query.is_empty() {
