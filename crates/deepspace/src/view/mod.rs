@@ -49,7 +49,7 @@ pub(crate) const SIDE_BY_SIDE: f32 = 760.0;
 /// Below this page height a narrow Overview leaves out its chart.
 pub(crate) const CHART_AND_LIST: f32 = 420.0;
 /// Below this page width the cleanup groups become a menu.
-pub(crate) const GROUPS_BESIDE: f32 = 640.0;
+pub(crate) const GROUPS_BESIDE: f32 = 720.0;
 
 /// Whether a page of this size has room for its chart above its list.
 pub(crate) fn room_for_chart(size: cosmic::iced::Size) -> bool {
