@@ -1114,7 +1114,8 @@ impl App {
                 };
                 let before = r.removed.len();
                 r.admin_finished(result);
-                for id in r.removed[before..].to_vec() {
+                let gone: Vec<NodeId> = r.removed.iter().skip(before).copied().collect();
+                for id in gone {
                     self.queue_removed(id);
                 }
                 self.apply_removals();

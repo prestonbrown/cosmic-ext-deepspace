@@ -360,14 +360,18 @@ pub fn in_trash(path: &Path, home: &Path) -> bool {
 /// Whether `path` is a Trash folder itself: the home Trash, or a disk's
 /// `.Trash-UID` or `.Trash/UID`. Deleting one empties it.
 pub fn is_trash_folder(path: &Path, home: &Path) -> bool {
+    trash_folder_of(path, &data_home(home))
+}
+
+/// [`is_trash_folder`] with the user's data folder given.
+fn trash_folder_of(path: &Path, data: &Path) -> bool {
     let name = |p: &Path| {
         p.file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
     let uid = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let data = data_home(home);
-    let at_home = home_forms(&data).iter().any(|d| path == d.join("Trash"));
+    let at_home = home_forms(data).iter().any(|d| path == d.join("Trash"));
     let own = name(path);
     at_home
         || own.strip_prefix(".Trash-").is_some_and(uid)
@@ -500,8 +504,8 @@ mod tests {
 
     #[test]
     fn what_counts_as_a_trash_folder() {
-        let home = Path::new("/nowhere/u");
-        let folder = |p: &str| is_trash_folder(Path::new(p), home);
+        let data = Path::new("/nowhere/u/.local/share");
+        let folder = |p: &str| trash_folder_of(Path::new(p), data);
         assert!(folder("/nowhere/u/.local/share/Trash"));
         assert!(folder("/mnt/d/.Trash-1000"));
         assert!(folder("/mnt/d/.Trash/1000"));

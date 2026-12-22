@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn what_is_in_a_trash_is_never_moved_there_only_deleted() {
-        let paths = ["/home/u/.local/share/Trash", "/home/u/a"];
+        let paths = ["/mnt/d/.Trash-1000", "/home/u/a"];
         let mut r = review(&paths);
         assert_eq!((r.items[0].in_trash, r.items[0].is_trash), (true, true));
         assert_eq!((r.items[1].in_trash, r.items[1].is_trash), (false, false));
