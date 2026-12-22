@@ -51,7 +51,7 @@ pub(crate) const GROUPS_BESIDE: f32 = 640.0;
 
 /// Whether a page of this size has room for its chart above its list.
 pub(crate) fn room_for_chart(size: cosmic::iced::Size) -> bool {
-    size.width >= 500.0 && size.height >= 620.0
+    size.width >= 500.0 && size.height >= 580.0
 }
 
 pub(crate) fn one_line<'a>(t: widget::Text<'a, cosmic::Theme>) -> widget::Text<'a, cosmic::Theme> {
