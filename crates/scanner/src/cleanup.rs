@@ -78,7 +78,8 @@ impl CleanupDirs {
         self
     }
 
-    /// Honors `XDG_CACHE_HOME`, `XDG_DATA_HOME` and `CARGO_HOME`. The system
+    /// Honors `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `CARGO_HOME` and the
+    /// Downloads folder named in `user-dirs.dirs`. The system
     /// folders (`/var`, `/boot`) are looked for under `DEEPSPACE_ROOT` when it
     /// is set, so a stand-in tree can be checked without the real system.
     pub fn from_env(home: &Path) -> CleanupDirs {
@@ -93,8 +94,36 @@ impl CleanupDirs {
         d.data = var("XDG_DATA_HOME").unwrap_or(d.data);
         d.cargo = var("CARGO_HOME").unwrap_or(d.cargo);
         d.root = var("DEEPSPACE_ROOT").unwrap_or(d.root);
+        let config = var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+        let user_dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+        d.downloads = downloads_dir(&user_dirs, home);
         d
     }
+}
+
+/// The Downloads folder `user-dirs.dirs` names, else `~/Downloads`. A value
+/// equal to the home folder means there is none.
+fn downloads_dir(user_dirs: &str, home: &Path) -> Option<PathBuf> {
+    let named = user_dirs.lines().rev().find_map(|line| {
+        let value = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=")?;
+        let value = value.trim().strip_prefix('"')?.strip_suffix('"')?;
+        let mut chars = value.chars();
+        let mut plain = String::new();
+        while let Some(c) = chars.next() {
+            plain.push(if c == '\\' { chars.next()? } else { c });
+        }
+        match plain.strip_prefix("$HOME") {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                Some(home.join(rest.trim_start_matches('/')))
+            }
+            _ => Some(PathBuf::from(plain)).filter(|p| p.is_absolute()),
+        }
+    });
+    let dir: PathBuf = named
+        .unwrap_or_else(|| home.join("Downloads"))
+        .components()
+        .collect();
+    (dir != home).then_some(dir)
 }
 
 const DAY: u64 = 86_400;
@@ -653,6 +682,31 @@ mod tests {
         assert_eq!(of(".cache/c"), None);
         assert_eq!(of("Downloads"), None);
         assert_eq!(of("Downloads/f/deep"), None);
+    }
+
+    #[test]
+    fn the_downloads_folder_follows_user_dirs() {
+        let home = Path::new("/home/u");
+        let of = |text: &str| downloads_dir(text, home);
+        let at = |p: &str| Some(PathBuf::from(p));
+        assert_eq!(of(""), at("/home/u/Downloads"));
+        assert_eq!(
+            of("# x\nXDG_DESKTOP_DIR=\"$HOME/Desk\"\nXDG_DOWNLOAD_DIR=\"$HOME/Incoming\"\n"),
+            at("/home/u/Incoming")
+        );
+        assert_eq!(of("XDG_DOWNLOAD_DIR=\"/data/dl/\""), at("/data/dl"));
+        assert_eq!(
+            of("XDG_DOWNLOAD_DIR=\"$HOME/a \\\"b\\\"\""),
+            at("/home/u/a \"b\"")
+        );
+        assert_eq!(of("XDG_DOWNLOAD_DIR=\"$HOME\""), None);
+        assert_eq!(of("XDG_DOWNLOAD_DIR=\"$HOME/\""), None);
+        assert_eq!(of("XDG_DOWNLOAD_DIR=\"/home/u\""), None);
+        for unusable in ["relative", "$HOMEX/y", ""] {
+            let line = format!("XDG_DOWNLOAD_DIR=\"{unusable}\"");
+            assert_eq!(of(&line), at("/home/u/Downloads"), "{unusable}");
+        }
+        assert_eq!(of("#XDG_DOWNLOAD_DIR=\"/no\""), at("/home/u/Downloads"));
     }
 
     #[test]
