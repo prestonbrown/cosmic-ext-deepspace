@@ -15,6 +15,8 @@ pub struct Item {
     pub keep: bool,
     /// Why this item can't be removed; such an item is never sent to removal.
     pub refused: Option<&'static str>,
+    /// The administrator helper would turn this item down.
+    pub admin_refused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,10 +56,11 @@ impl Review {
                 let refused = scanner::refusal(&target.path, home, mounts);
                 Item {
                     id,
-                    target,
                     size,
                     keep: refused.is_none(),
                     refused,
+                    admin_refused: scanner::admin_refusal(&target.path, home).is_some(),
+                    target,
                 }
             })
             .collect();
@@ -151,7 +154,7 @@ impl Review {
 
     /// Failed items that administrator rights could remove.
     pub fn denied(&self) -> impl Iterator<Item = &Item> {
-        self.items.iter().filter(|i| {
+        self.items.iter().filter(|i| !i.admin_refused).filter(|i| {
             self.failed
                 .iter()
                 .any(|(p, f)| f.denied && *p == i.target.path)
@@ -335,6 +338,25 @@ mod tests {
         );
         assert_eq!(r.failed.len(), 2);
         assert_eq!(r.denied().count(), 0, "a second try is not offered");
+    }
+
+    #[test]
+    fn what_the_helper_may_not_delete_is_not_offered_to_it() {
+        let mut r = review(&["/var/tmp/theirs", "/var/lib/theirs"]);
+        r.go(Removal::Permanent);
+        r.confirm();
+        while let Some(t) = r.take_next() {
+            let message = "Permission denied".to_string();
+            r.finished(
+                &t.path,
+                Err(Failure {
+                    message,
+                    denied: true,
+                }),
+            );
+        }
+        let offered: Vec<_> = r.denied().map(|i| i.target.path.clone()).collect();
+        assert_eq!(offered, [PathBuf::from("/var/tmp/theirs")]);
     }
 
     #[test]

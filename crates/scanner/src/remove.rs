@@ -8,7 +8,7 @@
 use crate::event::NodeKind;
 use crate::fs_filter::MountTable;
 pub use crate::rmtree::Failure;
-use crate::rmtree::{newest_mtime, plain, remove_checked, still_is, Identity};
+use crate::rmtree::{kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Identity};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -334,7 +334,7 @@ fn remove_with(
         Removal::Permanent => remove_checked(&parent, &name, target.identity()),
         Removal::Trash => trash(&real).map_err(|e| Failure {
             message: format!("{shown}: {e}"),
-            denied: !can_change(&parent),
+            denied: !can_change(&parent) || kept_by_sticky(&parent, &name),
         }),
     }
 }

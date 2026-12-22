@@ -65,8 +65,41 @@ impl std::fmt::Display for Failure {
 
 pub(crate) fn is_denied(e: &io::Error) -> bool {
     // EPERM also comes from immutable and append-only files, which root
-    // can't remove either, so only EACCES counts.
+    // can't remove either, so it counts only through `lack_of_rights`.
     e.raw_os_error() == Some(libc::EACCES)
+}
+
+/// A sticky folder such as `/var/tmp` lets only the owner of an item, or of
+/// the folder, remove it.
+fn sticky_forbids(folder_mode: u32, folder_uid: u32, item_uid: u32, me: u32) -> bool {
+    folder_mode & libc::S_ISVTX != 0 && me != 0 && me != item_uid && me != folder_uid
+}
+
+/// Whether the sticky bit of `folder` keeps this user from removing `item`.
+fn sticky_blocks(folder: &libc::stat, item: &libc::stat) -> bool {
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    sticky_forbids(folder.st_mode, folder.st_uid, item.st_uid, me)
+}
+
+/// A refused removal as the lack of rights it is, when the sticky bit is
+/// why: the system reports that as "not permitted" rather than "denied".
+fn lack_of_rights(e: io::Error, sticky: bool) -> io::Error {
+    if sticky && e.raw_os_error() == Some(libc::EPERM) {
+        io::Error::from_raw_os_error(libc::EACCES)
+    } else {
+        e
+    }
+}
+
+/// Whether the sticky bit keeps this user from removing `name` from `parent`.
+pub(crate) fn kept_by_sticky(parent: &Path, name: &OsStr) -> bool {
+    let check = || -> io::Result<bool> {
+        let dir = open_dir_path(parent)?;
+        let item = stat_at(dir.as_raw_fd(), &cstr(name)?)?;
+        Ok(sticky_blocks(&fstat(dir.as_raw_fd())?, &item))
+    };
+    check().unwrap_or(false)
 }
 
 /// Errors in plain words, without the `(os error N)` tail.
@@ -271,9 +304,16 @@ fn remove_entry(
     if expect.is_some_and(|e| e != id) {
         return Err(changed());
     }
-    if id.kind != NodeKind::Dir {
+    let unlink = |flags| {
         // SAFETY: valid descriptor and C string.
-        return check(unsafe { libc::unlinkat(parent, name.as_ptr(), 0) }).map(drop);
+        let r = check(unsafe { libc::unlinkat(parent, name.as_ptr(), flags) }).map(drop);
+        r.map_err(|e| {
+            let sticky = fstat(parent).is_ok_and(|folder| sticky_blocks(&folder, &st));
+            lack_of_rights(e, sticky)
+        })
+    };
+    if id.kind != NodeKind::Dir {
+        return unlink(0);
     }
     if id.dev != dev {
         return Err(io::Error::other("it is on another disk"));
@@ -298,8 +338,7 @@ fn remove_entry(
         // Something inside stays, so the folder cannot go.
         return Ok(());
     }
-    // SAFETY: valid descriptor and C string.
-    check(unsafe { libc::unlinkat(parent, name.as_ptr(), libc::AT_REMOVEDIR) }).map(drop)
+    unlink(libc::AT_REMOVEDIR)
 }
 
 /// Names inside an open folder, without `.` and `..`.
@@ -571,6 +610,22 @@ pub(crate) mod tests {
         let e = f.into_result().unwrap_err();
         assert!(!e.denied);
         assert_eq!(e.message, "a: Permission denied (and 1 more)");
+    }
+
+    #[test]
+    fn a_sticky_folder_keeps_other_peoples_items_and_root_can_remove_them() {
+        let sticky = libc::S_IFDIR | 0o1777;
+        assert!(sticky_forbids(sticky, 0, 1001, 1000));
+        assert!(!sticky_forbids(sticky, 0, 1000, 1000), "own item");
+        assert!(!sticky_forbids(sticky, 1000, 1001, 1000), "own folder");
+        assert!(!sticky_forbids(sticky, 1000, 1001, 0), "root");
+        assert!(!sticky_forbids(libc::S_IFDIR | 0o777, 0, 1001, 1000));
+
+        let refused = || io::Error::from_raw_os_error(libc::EPERM);
+        assert!(is_denied(&lack_of_rights(refused(), true)));
+        assert!(!is_denied(&lack_of_rights(refused(), false)), "immutable");
+        let busy = io::Error::from_raw_os_error(libc::EBUSY);
+        assert!(!is_denied(&lack_of_rights(busy, true)));
     }
 
     #[test]

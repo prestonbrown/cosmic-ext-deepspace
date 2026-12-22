@@ -35,7 +35,7 @@ pub use event::{
 pub use find::{largest_files, search, FileFilter};
 pub use format::format_size;
 pub use history::{changes, Change, Snapshot};
-pub use remove::{refusal, remove, Failure, Removal, Target};
+pub use remove::{admin_refusal, refusal, remove, Failure, Removal, Target};
 pub use size::SizeMode;
 pub use tree::{Largest, NodeId, Tree, ROOT};
 pub use types::{
