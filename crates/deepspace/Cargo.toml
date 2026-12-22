@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 scanner = { path = "../scanner" }
-libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "xdg-portal"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "xdg-portal", "about"] }
 jiff = "0.2"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = "0.2"

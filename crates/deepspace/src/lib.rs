@@ -6,6 +6,7 @@ pub mod browse;
 pub mod chart;
 pub mod color;
 pub mod dupes;
+pub mod keys;
 pub mod lists;
 pub mod pagechart;
 pub mod prefs;
@@ -19,4 +20,5 @@ pub mod treemap;
 pub mod treemap_view;
 pub mod view;
 
+pub const APP_NAME: &str = "Deepspace";
 pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-deepspace";

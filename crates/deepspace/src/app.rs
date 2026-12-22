@@ -3,15 +3,18 @@
 use crate::browse::{Browse, Marks, Mode};
 use crate::chart::Zoom;
 use crate::dupes::{self, Phase};
+use crate::keys::{self, Shortcut};
 use crate::lists::{self, FileRow, Filter, FilterEdit, Grew, Lists, PageFilters};
 use crate::prefs::{self, ChartKind};
 use crate::review::{Review, Stage};
 use crate::scanbar::ScanBar;
 use crate::{actions, chart, preview, recents, sunburst, view};
+use cosmic::app::context_drawer::ContextDrawer;
 use cosmic::app::{Core, Task};
-use cosmic::iced::keyboard::{self, key::Named, Key};
+use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
+use cosmic::widget::about::About;
 use cosmic::{Application, Element};
 use scanner::{CleanupDirs, Disk, NodeId, NodeKind, Walk, WalkOptions, WalkProgress, ROOT};
 use scanner::{Removal, Target};
@@ -57,6 +60,11 @@ pub enum Message {
     CopyPath(PathBuf),
     Key(Shortcut),
     Note(Option<String>),
+    /// Open or close the header menu.
+    Menu,
+    /// Show a drawer, or close it when it is the one on screen.
+    Drawer(Drawer),
+    OpenLink(String),
     Page(Page),
     Lists(u64, [u64; 2], Lists),
     Grew(u64, Grew),
@@ -139,14 +147,12 @@ pub enum Page {
     Duplicates,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shortcut {
-    Next,
-    Previous,
-    Open,
-    Up,
-    Preview,
-    Mark,
+/// What the context drawer is showing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Drawer {
+    #[default]
+    About,
+    Shortcuts,
 }
 
 pub struct Flags {
@@ -155,6 +161,9 @@ pub struct Flags {
 
 pub struct App {
     core: Core,
+    pub(crate) about: About,
+    pub menu_open: bool,
+    pub drawer: Drawer,
     pub home: PathBuf,
     pub recents: Vec<PathBuf>,
     pub walk: Option<Arc<Walk>>,
@@ -1170,8 +1179,22 @@ impl App {
             Message::CopyText(text) => return cosmic::iced::clipboard::write(text),
             Message::Key(k) => return self.shortcut(k),
             Message::Note(note) => self.note = note,
+            Message::Menu => self.menu_open = !self.menu_open,
+            Message::Drawer(drawer) => self.toggle_drawer(drawer),
+            Message::OpenLink(url) => {
+                self.note = actions::open_with_default(Path::new(&url))
+                    .err()
+                    .map(|e| format!("The link didn't open: {e}"));
+            }
         }
         Task::none()
+    }
+
+    fn toggle_drawer(&mut self, drawer: Drawer) {
+        self.menu_open = false;
+        let show = !(self.core.window.show_context && self.drawer == drawer);
+        self.drawer = drawer;
+        self.core.window.show_context = show;
     }
 
     fn shortcut(&mut self, k: Shortcut) -> Task<Message> {
@@ -1190,6 +1213,8 @@ impl App {
             }
             Shortcut::Up => return self.handle(Message::Up),
             Shortcut::Preview => return self.handle(Message::Preview),
+            Shortcut::Shortcuts => self.toggle_drawer(Drawer::Shortcuts),
+            Shortcut::Escape => return self.on_escape(),
             Shortcut::Mark => {
                 if let Some(id) = selected.filter(|&id| id != ROOT) {
                     if self.marks.has(id) {
@@ -1263,18 +1288,7 @@ fn shortcut_for(event: event::Event, status: event::Status, _: window::Id) -> Op
     if status == event::Status::Captured {
         return None;
     }
-    let plain = !(modifiers.control() || modifiers.alt() || modifiers.logo());
-    let shortcut = match key {
-        Key::Named(Named::ArrowDown) if plain => Shortcut::Next,
-        Key::Named(Named::ArrowUp) if modifiers.alt() => Shortcut::Up,
-        Key::Named(Named::ArrowUp) if plain => Shortcut::Previous,
-        Key::Named(Named::Enter | Named::ArrowRight) if plain => Shortcut::Open,
-        Key::Named(Named::Backspace | Named::ArrowLeft) if plain => Shortcut::Up,
-        Key::Named(Named::Delete) if plain => Shortcut::Mark,
-        Key::Character(c) if plain && c == " " => Shortcut::Preview,
-        _ => return None,
-    };
-    Some(Message::Key(shortcut))
+    keys::shortcut(&key, modifiers).map(Message::Key)
 }
 
 impl Application for App {
@@ -1295,6 +1309,9 @@ impl Application for App {
         let saved = prefs::load();
         let mut app = App {
             core,
+            about: view::about_info(),
+            menu_open: false,
+            drawer: Drawer::default(),
             home: home(),
             recents: recents::load(),
             scan_root: None,
@@ -1365,9 +1382,22 @@ impl Application for App {
         self.review.as_ref().map(|r| view::review(self, r))
     }
 
+    fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
+        let show = self.core.window.show_context;
+        show.then(|| view::drawer(self))
+    }
+
     fn on_escape(&mut self) -> Task<Message> {
         if self.review.is_some() {
             return self.handle(Message::ReviewClose);
+        }
+        if self.menu_open {
+            self.menu_open = false;
+            return Task::none();
+        }
+        if self.core.window.show_context {
+            self.core.window.show_context = false;
+            return Task::none();
         }
         if !self.query.is_empty() {
             return self.handle(Message::Search(String::new()));

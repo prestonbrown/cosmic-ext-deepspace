@@ -21,12 +21,15 @@ use scanner::Removal;
 use scanner::{format_size, Disk, NodeKind, ROOT};
 use std::path::{Path, PathBuf};
 
+mod about;
 mod dialog;
 mod duplicates;
 mod finder;
 mod map;
 mod start;
 
+use about::menu;
+pub(crate) use about::{drawer, info as about_info};
 pub use dialog::review;
 use dialog::*;
 use duplicates::*;
@@ -97,7 +100,7 @@ pub(crate) fn header_center(app: &App) -> Vec<Element<'_, Message>> {
 
 pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
     if app.walk.is_none() {
-        return Vec::new();
+        return vec![menu(app)];
     }
     let action = if app.scanning() {
         tip(
@@ -110,7 +113,7 @@ pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
             "Scan again",
         )
     };
-    vec![action]
+    vec![action, menu(app)]
 }
 
 pub(crate) fn tip<'a>(
