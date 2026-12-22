@@ -7,6 +7,7 @@ pub mod chart;
 pub mod color;
 pub mod dupes;
 pub mod keys;
+pub mod leave;
 pub mod lists;
 pub mod pagechart;
 pub mod prefs;

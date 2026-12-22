@@ -4,6 +4,7 @@ use crate::browse::{Browse, Marks, Mode};
 use crate::chart::Zoom;
 use crate::dupes::{self, Phase};
 use crate::keys::{self, Shortcut};
+use crate::leave::Unfinished;
 use crate::lists::{self, FileRow, Filter, FilterEdit, Grew, Lists, PageFilters};
 use crate::prefs::{self, ChartKind};
 use crate::review::{Review, Stage};
@@ -31,6 +32,10 @@ const ZOOM_TIME: Duration = Duration::from_millis(260);
 
 #[derive(Clone, Debug)]
 pub enum Message {
+    /// The window's close button.
+    Close,
+    /// The window is already gone.
+    Closed,
     Scan(PathBuf),
     Rescan,
     StopScan,
@@ -207,6 +212,8 @@ pub struct App {
     pending_removals: Vec<NodeId>,
     /// The lists need building once the pending removals are applied.
     lists_stale: bool,
+    /// The window was asked to close and waits for unfinished work.
+    closing: bool,
     /// Counts disk reads, so only the newest result is kept.
     disks_gen: u64,
     /// The file whose thumbnail is wanted or shown, and the newest request
@@ -424,9 +431,14 @@ impl App {
             ..Default::default()
         };
         let seq = prefs::next_seq();
+        let unfinished = Unfinished::start();
         Task::perform(
             async move {
-                let done = tokio::task::spawn_blocking(move || prefs::save(&saved, seq)).await;
+                let done = tokio::task::spawn_blocking(move || {
+                    let _unfinished = unfinished;
+                    prefs::save(&saved, seq)
+                })
+                .await;
                 if let Ok(Err(e)) = done {
                     eprintln!("{} choices not saved: {e}", clock());
                 }
@@ -669,6 +681,10 @@ impl App {
     }
 
     fn remove_next(&mut self) -> Task<Message> {
+        // A closing window finishes the removal under way and starts no other.
+        if self.closing {
+            return Task::none();
+        }
         let Some(review) = &mut self.review else {
             return Task::none();
         };
@@ -690,9 +706,11 @@ impl App {
         let path = target.path.clone();
         let guard = self.removal_guard();
         eprintln!("{} removing {} ({how:?})", clock(), path.display());
+        let unfinished = Unfinished::start();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
+                    let _unfinished = unfinished;
                     if let Some(why) = guard.refusal(&target.path) {
                         return Err(why.into());
                     }
@@ -759,6 +777,8 @@ impl App {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Close => self.closing = true,
+            Message::Closed => crate::leave::leave(),
             Message::Scan(path) => return self.scan(&path),
             Message::Rescan => {
                 if let Some(root) = self.root_path() {
@@ -1032,9 +1052,11 @@ impl App {
                     clock(),
                     targets.len()
                 );
+                let unfinished = Unfinished::start();
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
+                            let _unfinished = unfinished;
                             crate::dupes::remove_guarded(targets, &guard, crate::admin::remove)
                         })
                         .await
@@ -1337,6 +1359,7 @@ impl Application for App {
             pending_admin: None,
             pending_removals: Vec::new(),
             lists_stale: false,
+            closing: false,
             disks_gen: 0,
             thumb_want: None,
             thumb_gen: Arc::default(),
@@ -1419,9 +1442,21 @@ impl Application for App {
         Subscription::batch(subs)
     }
 
+    fn on_app_exit(&mut self) -> Option<Message> {
+        Some(Message::Close)
+    }
+
+    fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        (self.core.main_window_id() == Some(id)).then_some(Message::Closed)
+    }
+
     fn update(&mut self, message: Message) -> Task<Message> {
         let start = Instant::now();
         let task = self.handle(message);
+        // Every piece of unfinished work answers with a message, so a waiting close is seen here.
+        if self.closing && crate::leave::idle() {
+            crate::leave::leave();
+        }
         if let Some(walk) = self
             .walk
             .as_ref()
