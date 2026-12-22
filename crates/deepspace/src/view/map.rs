@@ -294,10 +294,15 @@ pub(crate) fn panel(
             details(app, d)
         });
     }
+    let mut rows = column::with_capacity(b.rows.len() + 2);
+    // A compact panel is short, so the note scrolls with the rows.
     if let Some(note) = unseen(app) {
-        col = col.push(note);
+        if compact {
+            rows = rows.push(note);
+        } else {
+            col = col.push(note);
+        }
     }
-    let mut rows = column::with_capacity(b.rows.len() + 1);
     for r in &b.rows {
         rows = rows.push(list_row(app, r));
     }
