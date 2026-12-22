@@ -3,7 +3,7 @@
 //! commands the user runs themselves for things that must not be removed
 //! file by file.
 
-use crate::cleanup::{CleanupDirs, CleanupItem, CleanupKind};
+use crate::cleanup::{newest_mtime, CleanupDirs, CleanupItem, CleanupKind};
 use crate::event::NodeKind;
 use crate::tree::{NodeId, Tree};
 use crate::SizeMode;
@@ -335,21 +335,6 @@ pub(crate) fn system_caches(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut
             push(c, "Temporary file not changed for 30 days");
         }
     }
-}
-
-/// The newest modification time of an item and everything inside it. A
-/// folder the scan could not read counts as just changed.
-fn newest_mtime(tree: &Tree, id: NodeId) -> u64 {
-    let mut newest = 0;
-    let mut stack = vec![id];
-    while let Some(n) = stack.pop() {
-        if tree.is_unreadable(n) {
-            return u64::MAX;
-        }
-        newest = newest.max(tree.mtime(n));
-        stack.extend(tree.children(n));
-    }
-    newest
 }
 
 /// Names that running services keep in the temporary folders.

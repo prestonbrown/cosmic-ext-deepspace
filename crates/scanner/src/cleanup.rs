@@ -190,6 +190,21 @@ fn app_caches(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<CleanupItem>) {
     }
 }
 
+/// The newest modification time of an item and everything inside it. A
+/// folder the scan could not read counts as just changed.
+pub(crate) fn newest_mtime(tree: &Tree, id: NodeId) -> u64 {
+    let mut newest = 0;
+    let mut stack = vec![id];
+    while let Some(n) = stack.pop() {
+        if tree.is_unreadable(n) {
+            return u64::MAX;
+        }
+        newest = newest.max(tree.mtime(n));
+        stack.extend(tree.children(n));
+    }
+    newest
+}
+
 fn old_downloads(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut Vec<CleanupItem>) {
     let Some(dir) = dirs.downloads.as_deref().and_then(|d| dir_at(tree, d)) else {
         return;
@@ -197,7 +212,7 @@ fn old_downloads(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut Vec<Cleanu
     let limit = OLD_DOWNLOAD_DAYS * DAY;
     out.extend(
         tree.children(dir)
-            .filter(|&id| now.saturating_sub(tree.mtime(id)) >= limit)
+            .filter(|&id| now.saturating_sub(newest_mtime(tree, id)) >= limit)
             .map(|id| CleanupItem {
                 id,
                 kind: CleanupKind::OldDownloads,
@@ -567,6 +582,24 @@ mod tests {
                 ("Downloads/old.iso".to_string(), OldDownloads),
                 ("Downloads/olddir".to_string(), OldDownloads),
             ]
+        );
+    }
+
+    #[test]
+    fn a_download_folder_is_as_new_as_the_newest_thing_inside_it() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        write(h, "Downloads/edited/a/b/notes.txt", "1");
+        write(h, "Downloads/untouched/a/b/notes.txt", "1");
+        for (rel, days) in [("edited", 400), ("untouched", 400)] {
+            for p in ["a/b/notes.txt", "a/b", "a", ""] {
+                age(h, &format!("Downloads/{rel}/{p}"), days);
+            }
+        }
+        age(h, "Downloads/edited/a/b/notes.txt", 2);
+        assert_eq!(
+            run(h, h),
+            [("Downloads/untouched".to_string(), CleanupKind::OldDownloads)]
         );
     }
 
