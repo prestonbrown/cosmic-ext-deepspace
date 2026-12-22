@@ -8,11 +8,12 @@ cosmic-ext-deepspace \- disk usage viewer for the COSMIC desktop
 .B cosmic-ext-deepspace
 .RB [ \-\-version | \-\-help ]
 .SH DESCRIPTION
-Deepspace shows what fills a folder or a whole disk as a sunburst chart or a treemap beside a list of the largest items.
+Deepspace shows what fills a folder or a whole disk as a ring chart or a treemap beside a list of the largest items.
 It suggests cleanups (build folders, app, browser and editor caches, package caches, Flatpak leftovers, old downloads, the Trash),
-lists the largest and oldest files, finds duplicate files, searches by name, and shows what grew since the last scan of the same folder.
+lists the largest and old files, finds duplicate files, searches by name, and shows what grew since the last scan of the same folder.
 .PP
-Marked items are reviewed first and go to the Trash unless permanent deletion is chosen and confirmed.
+Nothing is removed until the marked items have been reviewed. They go to the Trash unless permanent deletion is chosen
+and confirmed.
 Scanning folders and deleting items your account may not touch asks for the administrator password through
 .BR pkexec (1).
 .SH OPTIONS
@@ -25,22 +26,9 @@ Print the version.
 .TP
 .BR \-\-help ", " \-h
 Print the usage.
-.SH FILES
-.TP
-.I /usr/libexec/cosmic-ext-deepspace/dspace-scan
-Scans folders as the administrator. Started through pkexec; it also runs on its own (see below).
-.TP
-.I /usr/libexec/cosmic-ext-deepspace/dspace-remove
-Deletes the confirmed items as the administrator. It only runs through pkexec.
-.TP
-.I ~/.local/state/deepspace/history
-Folder names and sizes of the last ten scans, used to show what grew.
-.TP
-.I ~/.local/state/deepspace/prefs.json
-Whether the overview shows the sunburst or the treemap.
 .SH THE SCANNER
-.B dspace-scan
-.RB [ \-\-json | \-\-tree ]
+.B /usr/libexec/cosmic-ext-deepspace/dspace-scan
+.RB [ \-\-json ]
 .RB [ \-\-apparent ]
 .RB [ \-\-cross\-mounts ]
 .RB [ \-\-depth\~\fIN\fR ]
@@ -52,8 +40,6 @@ Prints the size tree of
 in the terminal.
 .B \-\-json
 writes one JSON event per line.
-.B \-\-tree
-writes the binary tree the program reads.
 .B \-\-apparent
 counts file length instead of allocated space.
 .B \-\-cross\-mounts
@@ -62,11 +48,43 @@ descends into other file systems.
 limits the printed tree (default 32).
 .B \-q
 hides progress on standard error.
+.SH FILES
+.TP
+.I /usr/libexec/cosmic-ext-deepspace/dspace-remove
+Deletes the confirmed items as the administrator. It only runs through pkexec.
+.TP
+.I ~/.local/state/deepspace/recents.json
+The last eight folders scanned.
+.TP
+.I ~/.local/state/deepspace/history
+Folder names and sizes of the last ten scans of each folder, used to show what grew.
+.TP
+.I ~/.local/state/deepspace/prefs.json
+The chart shown and the list filters.
+.TP
+.I ~/.cache/thumbnails
+Thumbnails, shared with other programs.
 .SH ENVIRONMENT
 .TP
+.B XDG_STATE_HOME
+Moves the files under
+.IR ~/.local/state .
+.TP
+.B DEEPSPACE_STATE_DIR
+The folder for the three state files, in place of
+.IR ~/.local/state/deepspace .
+.TP
+.B CARGO_HOME\fR, \fBXDG_CACHE_HOME\fR, \fBXDG_DATA_HOME
+Where the cleanup suggestions look.
+.TP
+.B TERMINAL
+The terminal opened on a folder, when
+.B xdg\-terminal\-exec
+is not installed.
+.TP
 .B PATH
-The program looks for
-.BR bwrap (1)
-here. External thumbnailers run only inside bubblewrap; without it, no thumbnails from them are made.
+External thumbnailers run only inside
+.BR bwrap (1),
+found here; without it, no thumbnails from them are made.
 .SH SEE ALSO
-Project page: https://github.com/prestonbrown/cosmic-ext-deepspace
+Manual: https://github.com/prestonbrown/cosmic-ext-deepspace/blob/main/docs/MANUAL.md

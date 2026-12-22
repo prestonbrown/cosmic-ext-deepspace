@@ -1,3 +1,13 @@
+cosmic-ext-deepspace (0.1.1) unstable; urgency=medium
+
+  * A menu in the header opens About Deepspace and a list of keyboard
+    shortcuts (Ctrl+?).
+  * Closing the window finishes the removal under way first, and no longer
+    risks a crash.
+  * Adds a manual.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 22 Dec 2026 17:00:00 -0500
+
 cosmic-ext-deepspace (0.1.0) unstable; urgency=medium
 
   * First public release.

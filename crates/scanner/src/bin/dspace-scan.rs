@@ -17,9 +17,10 @@ type Row = (PathBuf, u64, bool);
 #[command(
     name = "dspace-scan",
     version,
-    about = "Scan disk usage; sunburst engine CLI"
+    about = "Scan disk usage and print a size tree"
 )]
 struct Args {
+    /// Folder to scan
     root: PathBuf,
     /// Emit ScanEvents as JSON lines (wire format)
     #[arg(long)]

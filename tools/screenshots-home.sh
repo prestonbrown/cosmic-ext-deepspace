@@ -42,6 +42,7 @@ for c in deps incremental build; do f Projects/orbit-sim/target/debug/$c/libs.rl
 f Projects/orbit-sim/target/debug/orbit-sim 45 20
 f Projects/orbit-sim/target/release/orbit-sim 18 20
 f Projects/orbit-sim/src/main.rs 1 3
+printf "{}\n" > Projects/webshop/package.json; printf "[package]\n" > Projects/orbit-sim/Cargo.toml
 f .cache/mozilla/firefox/cache2/entries/a1b2 160 10
 f .cache/mozilla/firefox/cache2/entries/c3d4 90 9
 f .cache/pip/http/wheels/torch.whl 120 200

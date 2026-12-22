@@ -14,18 +14,16 @@
 
   <description>
     <p>
-      Shows what fills a folder or a whole disk as a sunburst chart beside a
-      list of the largest items, and helps free space safely.
+      Shows what fills a folder or a whole disk as a ring chart or a treemap beside a list of the largest items, and
+      removes only what you pick and review.
     </p>
     <ul>
-      <li>Scans millions of files in seconds</li>
-      <li>Sunburst chart or treemap of any folder</li>
       <li>Cleanup suggestions: build folders, app, browser and editor caches, package caches, Flatpak leftovers, old downloads, the Trash</li>
-      <li>Largest files and old files with charts and filters, and search by name</li>
-      <li>Duplicate files found byte for byte, with the oldest copy kept</li>
+      <li>Largest and old files with charts and filters, and search by name</li>
+      <li>Duplicate files compared byte for byte, with all but the oldest copy ticked</li>
       <li>What grew since the last scan of the same folder</li>
-      <li>A whole disk shows its free space and the space the scan could not see</li>
-      <li>Marked items are reviewed before anything is removed, and go to the Trash unless permanent deletion is chosen and confirmed</li>
+      <li>Free space, and space the scan could not see, when a whole disk is scanned</li>
+      <li>Marked items go to the Trash, or are deleted permanently after a second confirmation</li>
       <li>Scanning, and deleting what your account may not, with the administrator password</li>
     </ul>
   </description>
@@ -34,32 +32,37 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>A folder as a sunburst beside its largest items</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/overview.png</image>
+      <caption>A folder as a ring chart beside its largest items</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/overview.png</image>
     </screenshot>
     <screenshot>
       <caption>The same folder as a treemap</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/treemap.png</image>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/treemap.png</image>
     </screenshot>
     <screenshot>
       <caption>Cleanup suggestions</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/cleanup.png</image>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/cleanup.png</image>
     </screenshot>
     <screenshot>
       <caption>The largest files, by type</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/largest.png</image>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/largest.png</image>
     </screenshot>
     <screenshot>
-      <caption>Duplicate files, with the oldest copy kept</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/duplicates.png</image>
+      <caption>Duplicate files, with all but the oldest copy ticked</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/duplicates.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Folders that changed since the last scan</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/grew.png</image>
     </screenshot>
     <screenshot>
       <caption>Marked items are reviewed before removal</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/v0.1.0/docs/images/review.png</image>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/review.png</image>
     </screenshot>
   </screenshots>
 
   <url type="homepage">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
+  <url type="help">https://github.com/prestonbrown/cosmic-ext-deepspace/blob/main/docs/MANUAL.md</url>
   <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-deepspace/issues</url>
   <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
 
@@ -78,6 +81,15 @@
   </provides>
 
   <releases>
+    <release version="0.1.1" date="2026-12-22">
+      <description>
+        <ul>
+          <li>A menu in the header opens About Deepspace and a list of keyboard shortcuts (Ctrl+?)</li>
+          <li>Closing the window finishes the removal under way first, and no longer risks a crash</li>
+          <li>A manual</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-20"/>
   </releases>
 </component>

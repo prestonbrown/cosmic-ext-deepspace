@@ -402,7 +402,7 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     if f.has("docker") || !docker.is_empty() {
         add(
             "Docker images and containers",
-            "Stopped containers, unused networks and images, and build cache.",
+            "Stopped containers, unused networks, dangling images and build cache.",
             "docker system prune",
             sum(docker),
         );
@@ -414,7 +414,7 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     if f.has("podman") || !podman.is_empty() {
         add(
             "Podman images and containers",
-            "Stopped containers, unused pods and images.",
+            "Stopped containers, unused pods and dangling images.",
             "podman system prune",
             sum(podman),
         );

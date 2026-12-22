@@ -2,7 +2,7 @@
 Type=Application
 Name=Deepspace
 GenericName=Disk Usage
-Comment=See what fills your disks and clean them up
+Comment=See what fills your disks and remove what you pick
 Keywords=disk;space;usage;storage;cleanup;sunburst;files;folders;
 Exec=cosmic-ext-deepspace %f
 Icon=io.github.prestonbrown.cosmic-ext-deepspace

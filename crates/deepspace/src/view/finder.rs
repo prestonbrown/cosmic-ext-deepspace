@@ -433,7 +433,7 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     }
     if g.since.is_some() && g.changes.is_empty() {
         col = col.push(
-            container(text::body("No folder changed by 10 MiB or more")).center(Length::Fill),
+            container(text::body("No folder of 10 MiB or more changed size")).center(Length::Fill),
         );
     } else if !g.changes.is_empty() {
         col = col.push(pagechart::widget(pagechart::grew(g, &root)));
