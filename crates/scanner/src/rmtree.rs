@@ -243,6 +243,60 @@ pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: Identity) -> R
     failures.into_result()
 }
 
+/// The parts of a Trash folder that hold what was thrown away.
+pub(crate) const TRASH_PARTS: [&str; 3] = ["files", "info", "expunged"];
+/// The cache of folder sizes beside them.
+pub(crate) const TRASH_SIZES: &str = "directorysizes";
+
+/// Empties the Trash folder `name` inside `parent`, if it is still `expect`:
+/// what is in its parts goes, and the folder and the parts stay. A part that
+/// is a link or on another disk is left alone.
+pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Result<(), Failure> {
+    let fail = |e: io::Error| Failure::of(&e, name);
+    let above = open_dir_path(parent).map_err(fail)?;
+    let cname = cstr(name).map_err(fail)?;
+    let trash = open_dir(above.as_raw_fd(), &cname).map_err(fail)?;
+    if identity(&fstat(trash.as_raw_fd()).map_err(fail)?) != expect {
+        return Err(fail(changed()));
+    }
+    let mut failures = Failures::default();
+    for part in TRASH_PARTS {
+        let cpart = cstr(OsStr::new(part)).map_err(fail)?;
+        let r = stat_at(trash.as_raw_fd(), &cpart).and_then(|st| {
+            let id = identity(&st);
+            if id.kind != NodeKind::Dir || id.dev != expect.dev {
+                return Ok(());
+            }
+            let dir = open_dir(trash.as_raw_fd(), &cpart)?;
+            for child in list(&dir)? {
+                let shown = OsStr::from_bytes(child.to_bytes());
+                if let Err(e) =
+                    remove_entry(dir.as_raw_fd(), &child, None, expect.dev, &mut failures, 1)
+                {
+                    failures.record(shown, &e);
+                }
+            }
+            Ok(())
+        });
+        match r {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => failures.record(OsStr::new(part), &e),
+            _ => {}
+        }
+    }
+    let sizes = cstr(OsStr::new(TRASH_SIZES)).map_err(fail)?;
+    if let Err(e) = remove_entry(
+        trash.as_raw_fd(),
+        &sizes,
+        None,
+        expect.dev,
+        &mut failures,
+        1,
+    ) {
+        failures.record(OsStr::new(TRASH_SIZES), &e);
+    }
+    failures.into_result()
+}
+
 struct Failures {
     count: usize,
     first: Option<String>,

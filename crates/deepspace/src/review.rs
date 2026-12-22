@@ -4,7 +4,7 @@
 //! can then be deleted with administrator rights, after their own yes.
 
 use scanner::fs_filter::MountTable;
-use scanner::{Failure, NodeId, Removal, Target};
+use scanner::{Failure, NodeId, NodeKind, Removal, Target};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +17,10 @@ pub struct Item {
     pub refused: Option<&'static str>,
     /// The administrator helper would turn this item down.
     pub admin_refused: bool,
+    /// Already in a Trash, so it can only be deleted permanently.
+    pub in_trash: bool,
+    /// A Trash folder itself: deleting it empties it and keeps the folder.
+    pub is_trash: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,6 +64,9 @@ impl Review {
                     keep: refused.is_none(),
                     refused,
                     admin_refused: scanner::admin_refusal(&target.path, home).is_some(),
+                    in_trash: scanner::in_trash(&target.path, home),
+                    is_trash: target.kind == NodeKind::Dir
+                        && scanner::is_trash_folder(&target.path, home),
                     target,
                 }
             })
@@ -91,10 +98,17 @@ impl Review {
         self.chosen().map(|i| i.size).sum()
     }
 
+    /// The chosen items that removing `how` would act on: what is already in
+    /// a Trash can't be moved there again.
+    pub fn acting(&self, how: Removal) -> impl Iterator<Item = &Item> {
+        self.chosen()
+            .filter(move |i| how == Removal::Permanent || !i.in_trash)
+    }
+
     /// The first step after the list: trash starts at once, permanent asks
     /// again.
     pub fn go(&mut self, how: Removal) {
-        if self.stage != Stage::Choose || self.chosen().next().is_none() {
+        if self.stage != Stage::Choose || self.acting(how).next().is_none() {
             return;
         }
         self.how = how;
@@ -125,7 +139,9 @@ impl Review {
         };
         let found = self.items[next..]
             .iter()
-            .position(|i| i.keep && i.refused.is_none())
+            .position(|i| {
+                i.keep && i.refused.is_none() && (self.how == Removal::Permanent || !i.in_trash)
+            })
             .map(|p| next + p);
         match found.filter(|_| !self.stopping) {
             Some(i) => {
@@ -219,7 +235,7 @@ impl Review {
     pub fn progress(&self) -> (usize, usize) {
         (
             self.removed.len() + self.failed.len(),
-            self.chosen().count(),
+            self.acting(self.how).count(),
         )
     }
 }
@@ -227,8 +243,6 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scanner::NodeKind;
-
     fn target(path: &str) -> Target {
         Target {
             path: path.into(),
@@ -338,6 +352,28 @@ mod tests {
         );
         assert_eq!(r.failed.len(), 2);
         assert_eq!(r.denied().count(), 0, "a second try is not offered");
+    }
+
+    #[test]
+    fn what_is_in_a_trash_is_never_moved_there_only_deleted() {
+        let paths = ["/home/u/.local/share/Trash", "/home/u/a"];
+        let mut r = review(&paths);
+        assert_eq!((r.items[0].in_trash, r.items[0].is_trash), (true, true));
+        assert_eq!((r.items[1].in_trash, r.items[1].is_trash), (false, false));
+        assert_eq!(r.acting(Removal::Trash).count(), 1);
+        assert_eq!(r.acting(Removal::Permanent).count(), 2);
+        r.go(Removal::Trash);
+        let got: Vec<_> = std::iter::from_fn(|| r.take_next())
+            .map(|t| t.path)
+            .collect();
+        assert_eq!(got, [PathBuf::from("/home/u/a")]);
+        assert_eq!(r.progress(), (0, 1));
+
+        let mut only = review(&paths[..1]);
+        only.go(Removal::Trash);
+        assert_eq!(only.stage, Stage::Choose, "nothing to move");
+        only.go(Removal::Permanent);
+        assert_eq!(only.stage, Stage::Confirm);
     }
 
     #[test]

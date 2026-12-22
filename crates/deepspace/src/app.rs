@@ -668,6 +668,21 @@ impl App {
         Task::none()
     }
 
+    /// Queues what removing `id` took out of the tree: an emptied Trash
+    /// keeps its folder.
+    fn queue_removed(&mut self, id: NodeId) {
+        let emptied = self.review.as_ref().is_some_and(|r| {
+            r.how == Removal::Permanent && r.items.iter().any(|i| i.id == id && i.is_trash)
+        });
+        match self.walk.as_ref().filter(|_| emptied) {
+            Some(walk) => {
+                let ids = scanner::trash_contents(&walk.tree(), id);
+                self.pending_removals.extend(ids);
+            }
+            None => self.pending_removals.push(id),
+        }
+    }
+
     /// Hands the next item to a worker thread, or wraps up when none is left.
     /// The check that no duplicate group loses its last unchanged copy,
     /// made once for the items the review is removing.
@@ -678,7 +693,7 @@ impl App {
         let removing = self
             .review
             .iter()
-            .flat_map(|r| r.chosen().map(|i| i.target.path.clone()))
+            .flat_map(|r| r.acting(r.how).map(|i| i.target.path.clone()))
             .collect();
         let g = Arc::new(dupes::Guard::new(self.dupes.guards.clone(), removing));
         self.guard = Some(g.clone());
@@ -1079,8 +1094,9 @@ impl App {
                 };
                 let before = r.removed.len();
                 r.admin_finished(result);
-                self.pending_removals
-                    .extend_from_slice(&r.removed[before..]);
+                for id in r.removed[before..].to_vec() {
+                    self.queue_removed(id);
+                }
                 self.apply_removals();
                 return self.remove_next();
             }
@@ -1144,7 +1160,7 @@ impl App {
                     r.finished(&path, result);
                     let id = r.items.iter().find(|i| i.target.path == path).map(|i| i.id);
                     if let (true, Some(id)) = (ok, id) {
-                        self.pending_removals.push(id);
+                        self.queue_removed(id);
                         self.apply_removals();
                     }
                 }

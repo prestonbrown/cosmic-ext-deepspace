@@ -49,10 +49,17 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         Stage::Choose => {
             let mut list = column::with_capacity(r.items.len()).spacing(sp.space_xxxs);
             for (i, it) in r.items.iter().enumerate() {
-                let sub = it.refused.map_or_else(
-                    || label(&it.target.path),
-                    |why| format!("Can't be removed: {why}"),
-                );
+                let sub = match it.refused {
+                    Some(why) => format!("Can't be removed: {why}"),
+                    None if it.is_trash => format!(
+                        "Deleting empties it, the folder stays · {}",
+                        label(&it.target.path)
+                    ),
+                    None if it.in_trash => {
+                        format!("Already in a Trash · {}", label(&it.target.path))
+                    }
+                    None => label(&it.target.path),
+                };
                 let mut cb = widget::checkbox(it.keep);
                 if it.refused.is_none() {
                     cb = cb.on_toggle(move |_| Message::ReviewToggle(i));
@@ -76,20 +83,41 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                         .push(text::body(format_size(it.size))),
                 );
             }
-            let none = r.chosen().next().is_none();
-            let trash = button::suggested(format!("Move to Trash ({total})"))
-                .on_press_maybe((!none).then_some(Message::ReviewGo(Removal::Trash)));
+            let movable = r.acting(Removal::Trash).count();
+            let chosen = r.chosen().count();
             let permanent = button::destructive("Delete permanently…")
-                .on_press_maybe((!none).then_some(Message::ReviewGo(Removal::Permanent)));
-            d.title(format!("Remove {count}?"))
-                .body("Items in the Trash can be put back until the Trash is emptied.")
+                .on_press_maybe((chosen > 0).then_some(Message::ReviewGo(Removal::Permanent)));
+            let mut body = if chosen > 0 && movable == 0 {
+                "Already in a Trash, so it can only be deleted permanently.".to_string()
+            } else {
+                "Items in the Trash can be put back until the Trash is emptied.".to_string()
+            };
+            if movable > 0 && movable < chosen {
+                let names: Vec<_> = r
+                    .chosen()
+                    .filter(|i| i.in_trash)
+                    .filter_map(|i| Some(i.target.path.file_name()?.to_string_lossy()))
+                    .collect();
+                body.push_str(&format!(
+                    " Already in a Trash, so only Delete permanently removes: {}.",
+                    shortened(&names.join(", "), 120)
+                ));
+            }
+            let d = d
+                .title(format!("Remove {count}?"))
+                .body(body)
                 .control(widget::scrollable(list).height(Length::Fixed(
                     (r.items.len() as f32 * 44.0).clamp(44.0, 320.0),
                 )))
-                .primary_action(trash)
-                .secondary_action(button::standard("Cancel").on_press(Message::ReviewClose))
-                .tertiary_action(permanent)
-                .into()
+                .secondary_action(button::standard("Cancel").on_press(Message::ReviewClose));
+            if chosen > 0 && movable == 0 {
+                d.primary_action(permanent).into()
+            } else {
+                let size = format_size(r.acting(Removal::Trash).map(|i| i.size).sum());
+                let trash = button::suggested(format!("Move to Trash ({size})"))
+                    .on_press_maybe((movable > 0).then_some(Message::ReviewGo(Removal::Trash)));
+                d.primary_action(trash).tertiary_action(permanent).into()
+            }
         }
         Stage::Confirm => d
             .icon(icon::from_name("dialog-warning-symbolic").size(48))

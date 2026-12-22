@@ -5,6 +5,7 @@
 
 use crate::cleanup_linux::{editor_caches, flatpak_leftovers, system_caches, SystemFacts};
 use crate::event::NodeKind;
+use crate::rmtree::{TRASH_PARTS, TRASH_SIZES};
 use crate::tree::{NodeId, Tree, ROOT};
 use crate::SizeMode;
 use std::collections::HashSet;
@@ -233,8 +234,26 @@ fn old_downloads(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut Vec<Cleanu
     );
 }
 
+/// What emptying the Trash folder `id` removes from the tree.
+pub fn trash_contents(tree: &Tree, id: NodeId) -> Vec<NodeId> {
+    let mut out: Vec<NodeId> = Vec::new();
+    for part in tree.children(id) {
+        let name = tree.name(part);
+        if name == TRASH_SIZES {
+            out.push(part);
+        } else if tree.kind(part) == NodeKind::Dir && TRASH_PARTS.iter().any(|p| name == *p) {
+            out.extend(tree.children(part));
+        }
+    }
+    out
+}
+
 fn trash(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<CleanupItem>) {
     let mut push = |id| {
+        // An emptied Trash keeps its folders; there is nothing to offer.
+        if trash_contents(tree, id).is_empty() {
+            return;
+        }
         out.push(CleanupItem {
             id,
             kind: CleanupKind::Trash,
@@ -670,6 +689,15 @@ mod tests {
                 (".Trash/4242".to_string(), Trash)
             ]
         );
+    }
+
+    #[test]
+    fn an_emptied_trash_is_not_offered() {
+        let d = tempfile::tempdir().unwrap();
+        for p in [".local/share/Trash/files", ".local/share/Trash/info"] {
+            fs::create_dir_all(d.path().join(p)).unwrap();
+        }
+        assert!(run(d.path(), d.path()).is_empty());
     }
 
     #[test]

@@ -8,7 +8,9 @@
 use crate::event::NodeKind;
 use crate::fs_filter::MountTable;
 pub use crate::rmtree::Failure;
-use crate::rmtree::{kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Identity};
+use crate::rmtree::{
+    empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Identity,
+};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -316,7 +318,7 @@ fn remove_with(
     }
     if how == Removal::Trash {
         let home_trash = data_home(home).join("Trash");
-        if in_a_trash(&real) || real.starts_with(&home_trash) {
+        if in_trash(&real, home) {
             return Err(format!("{shown}: it is already in a Trash; delete it permanently").into());
         }
         let dev_of = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
@@ -331,6 +333,9 @@ fn remove_with(
     // swapped for a link in between could send a different item there. The
     // trash keeps it, so nothing is lost; permanent removal has no such gap.
     match how {
+        Removal::Permanent if target.kind == NodeKind::Dir && is_trash_folder(&real, home) => {
+            empty_trash(&parent, &name, target.identity())
+        }
         Removal::Permanent => remove_checked(&parent, &name, target.identity()),
         Removal::Trash => trash(&real).map_err(|e| Failure {
             message: format!("{shown}: {e}"),
@@ -345,6 +350,28 @@ fn data_home(home: &Path) -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| home.join(".local/share"))
+}
+
+/// Whether `path` is in a Trash already, so moving it there means nothing.
+pub fn in_trash(path: &Path, home: &Path) -> bool {
+    in_a_trash(path) || path.starts_with(data_home(home).join("Trash"))
+}
+
+/// Whether `path` is a Trash folder itself: the home Trash, or a disk's
+/// `.Trash-UID` or `.Trash/UID`. Deleting one empties it.
+pub fn is_trash_folder(path: &Path, home: &Path) -> bool {
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let uid = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let data = data_home(home);
+    let at_home = home_forms(&data).iter().any(|d| path == d.join("Trash"));
+    let own = name(path);
+    at_home
+        || own.strip_prefix(".Trash-").is_some_and(uid)
+        || (uid(&own) && path.parent().is_some_and(|p| name(p) == ".Trash"))
 }
 
 /// Inside, or itself, a trash folder: the home Trash or a disk's `.Trash`
@@ -424,6 +451,66 @@ mod tests {
 1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
 2 1 8:2 / /mnt/data rw - ext4 /dev/sda2 rw\n\
 3 1 8:3 / /run/media/me/stick rw - vfat /dev/sdb1 rw\n";
+
+    #[test]
+    fn deleting_a_trash_folder_empties_it_and_keeps_the_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        let home = root.join("home");
+        let trash = root.join("disk/.Trash-4242");
+        for f in [
+            "files/a/deep",
+            "info/a.trashinfo",
+            "expunged/x",
+            "other/keep",
+        ] {
+            fs::create_dir_all(trash.join(f).parent().unwrap()).unwrap();
+            fs::write(trash.join(f), "1").unwrap();
+        }
+        fs::write(trash.join("directorysizes"), "1").unwrap();
+        fs::create_dir_all(&home).unwrap();
+        fs::write(root.join("outside"), "keep").unwrap();
+        symlink(root.join("outside"), trash.join("files/link")).unwrap();
+        let target = Target::of(&trash).unwrap();
+        let mounts = MountTable::from_mountinfo("");
+        remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap();
+        for part in ["files", "info", "expunged"] {
+            assert_eq!(fs::read_dir(trash.join(part)).unwrap().count(), 0, "{part}");
+        }
+        assert!(!trash.join("directorysizes").exists());
+        assert!(trash.join("other/keep").exists(), "not part of the Trash");
+        assert_eq!(fs::read_to_string(root.join("outside")).unwrap(), "keep");
+    }
+
+    #[test]
+    fn a_part_of_a_trash_that_is_a_link_is_left_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(root.join(".Trash-7")).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        fs::write(root.join("elsewhere/keep"), "keep").unwrap();
+        symlink(root.join("elsewhere"), root.join(".Trash-7/files")).unwrap();
+        let target = Target::of(&root.join(".Trash-7")).unwrap();
+        let mounts = MountTable::from_mountinfo("");
+        remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap();
+        assert!(root.join("elsewhere/keep").exists());
+    }
+
+    #[test]
+    fn what_counts_as_a_trash_folder() {
+        let home = Path::new("/nowhere/u");
+        let folder = |p: &str| is_trash_folder(Path::new(p), home);
+        assert!(folder("/nowhere/u/.local/share/Trash"));
+        assert!(folder("/mnt/d/.Trash-1000"));
+        assert!(folder("/mnt/d/.Trash/1000"));
+        assert!(!folder("/nowhere/u/.local/share/Trash/files"));
+        assert!(!folder("/mnt/d/.Trash"));
+        assert!(!folder("/mnt/d/.Trash-old"));
+        assert!(!folder("/mnt/d/other/1000"));
+        assert!(!folder("/nowhere/u/Trash"));
+    }
 
     #[test]
     fn an_old_item_that_gained_something_newer_is_not_removed() {
