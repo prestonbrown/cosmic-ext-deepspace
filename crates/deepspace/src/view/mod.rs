@@ -46,6 +46,8 @@ pub(crate) const PLACES_W: f32 = 420.0;
 /// Below this page width the list goes under the chart, and the details
 /// under a list.
 pub(crate) const SIDE_BY_SIDE: f32 = 760.0;
+/// Below this page height a narrow Overview leaves out its chart.
+pub(crate) const CHART_AND_LIST: f32 = 420.0;
 /// Below this page width the cleanup groups become a menu.
 pub(crate) const GROUPS_BESIDE: f32 = 640.0;
 

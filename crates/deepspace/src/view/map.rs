@@ -11,23 +11,26 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                     .align_y(Alignment::Center)
                     .push(container(crumbs(app)).width(Length::Fill))
                     .push(chart_switch(app));
-                let chart = column::with_capacity(2).push(top).push(chart(app));
                 if size.width >= SIDE_BY_SIDE {
+                    let chart = column::with_capacity(2).push(top).push(chart(app));
                     row::with_capacity(2)
                         .spacing(sp.space_xs)
                         .push(chart.width(Length::Fill))
                         .push(panel(app, false).width(Length::Fixed(PANEL_W)))
                         .into()
                 } else {
-                    column::with_capacity(2)
-                        .spacing(sp.space_xs)
-                        .push(chart.height(Length::FillPortion(1)))
-                        .push(
-                            panel(app, true)
-                                .width(Length::Fill)
-                                .height(Length::FillPortion(1)),
-                        )
-                        .into()
+                    let list = panel(app, true)
+                        .width(Length::Fill)
+                        .height(Length::FillPortion(1));
+                    let mut col = column::with_capacity(2).spacing(sp.space_xs);
+                    // Too short for both: the list stays.
+                    col = if size.height >= CHART_AND_LIST {
+                        let chart = column::with_capacity(2).push(top).push(chart(app));
+                        col.push(chart.height(Length::FillPortion(1)))
+                    } else {
+                        col.push(top)
+                    };
+                    col.push(list).into()
                 }
             }
             page => finder(app, page, size),

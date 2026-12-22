@@ -44,7 +44,7 @@ are merged into a gray segment.
 The list on the left switches between the Overview, Cleanup and the other pages. The button at the top left
 shows or hides it. In a window narrower than 980 pixels it starts hidden, and in a very narrow one it covers the
 page until you pick something. A small window also puts the list under the chart and the details under a list,
-and leaves out the charts above lists.
+and leaves out the charts above lists. A very short one also leaves out the ring chart.
 
 - Click a folder, in the chart or in the list, to open it.
 - Click the middle of the chart, or the up button above it, to go back up. At the top of a scan, the up button
