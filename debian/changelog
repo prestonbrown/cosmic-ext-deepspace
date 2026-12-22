@@ -7,8 +7,8 @@ cosmic-ext-deepspace (0.1.1) unstable; urgency=medium
   * Narrow windows keep every page reachable from a button in the header.
   * Old downloads counts a folder as old only when nothing inside it changed
     for 90 days, and follows the Downloads folder set for your account.
-  * Downloads and temporary files that changed since the scan are not
-    removed.
+  * A file that changed since the scan is not removed, nor is a download or
+    temporary folder with changes inside.
   * Emptying the Trash keeps the Trash folder, and items in a Trash are
     offered only permanent deletion.
   * Other users' files in shared folders such as /var/tmp can be deleted as

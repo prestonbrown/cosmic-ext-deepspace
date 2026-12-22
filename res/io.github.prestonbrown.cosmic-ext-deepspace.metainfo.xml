@@ -88,7 +88,7 @@
           <li>Closing the window finishes the removal under way first, and no longer risks a crash</li>
           <li>Narrow windows keep every page reachable from a button in the header</li>
           <li>Old downloads counts a folder as old only when nothing inside it changed for 90 days, and follows the Downloads folder set for your account</li>
-          <li>Downloads and temporary files that changed since the scan are not removed</li>
+          <li>A file that changed since the scan is not removed, nor is a download or temporary folder with changes inside</li>
           <li>Emptying the Trash keeps the Trash folder, and items in a Trash are offered only permanent deletion</li>
           <li>Other users' files in shared folders such as /var/tmp can be deleted as administrator</li>
           <li>The journal command is shown with sudo</li>

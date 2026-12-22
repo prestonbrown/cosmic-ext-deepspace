@@ -104,11 +104,14 @@ group covers before picking all of it.
 Things to check before you remove them:
 
 - A folder in Downloads is as new as the newest thing anywhere inside it. One with an unreadable part is not listed.
+- The date is when a file was last changed. Files unpacked from an archive often keep the date they had in it, so
+  a recent download can count as old.
 - A virtual environment or `node_modules` has to be installed again before the project runs.
 - Deleting a Trash empties it for good. The Trash folder itself stays.
 
 `CARGO_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME` are followed. The Downloads folder is the one in
-`~/.config/user-dirs.dirs`, else `~/Downloads`. If it is set to your home folder, there is none.
+`~/.config/user-dirs.dirs`, else `~/Downloads`. If that is a system folder, or holds your home folder, settings,
+data or caches, no old downloads are listed. A cache with your Downloads folder inside is not listed either.
 
 **Commands.** Some things should be removed by the tool that owns them. The last entry on the left shows
 commands for those, with a **Copy** button. Deepspace never runs them. You see the ones that apply to your
@@ -197,8 +200,8 @@ choice; otherwise the dialog names them, and **Move to Trash** leaves them marke
 dialog lists what could not be removed and why.
 
 Each item is checked again just before it is removed. If it is no longer the same file or folder that you
-marked, it is left alone. Items in Downloads and `/var/tmp` are also left alone if something in them changed
-since the scan. Removal deletes a symbolic link itself, never what it points to, and does not go into
+marked, it is left alone. So is a file whose size or date changed since the scan, and an item in Downloads or
+`/var/tmp` if something in it changed. Other folders go with whatever is in them by then. Removal deletes a symbolic link itself, never what it points to, and does not go into
 another disk.
 
 **Never removed.** The review shows these as "Can't be removed":
@@ -301,8 +304,8 @@ filesystem data, snapshots, or deleted files a program still has open.
 
 **"… is a kernel filesystem, not disk space."** Folders such as `/proc` and `/sys` are not scanned.
 
-**"it changed since the scan; scan again first"** or **"it changed since it was chosen."** The item is no
-longer what you saw. Scan again and mark it again.
+**"it changed since the scan; scan again"** or **"it changed since it was chosen."** The item is no longer what
+you saw. Scan again and mark it again.
 
 **"something in it changed since the scan; scan again."** A download or temporary file has newer content than
 the scan saw. Scan again and look before marking it.
