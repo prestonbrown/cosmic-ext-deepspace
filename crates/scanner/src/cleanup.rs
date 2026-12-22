@@ -5,6 +5,7 @@
 
 use crate::cleanup_linux::{editor_caches, flatpak_leftovers, system_caches, SystemFacts};
 use crate::event::NodeKind;
+use crate::remove::{in_a_trash, system_refusal, FileState};
 use crate::rmtree::{TRASH_PARTS, TRASH_SIZES};
 use crate::tree::{NodeId, Tree, ROOT};
 use crate::SizeMode;
@@ -90,13 +91,17 @@ impl CleanupDirs {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
         };
-        d.cache = var("XDG_CACHE_HOME").unwrap_or(d.cache);
+        // Everything in the cache folder is offered, so one that holds the
+        // home folder can't be meant.
+        let below_home = |p: &PathBuf| !home.starts_with(p);
+        d.cache = var("XDG_CACHE_HOME").filter(below_home).unwrap_or(d.cache);
         d.data = var("XDG_DATA_HOME").unwrap_or(d.data);
         d.cargo = var("CARGO_HOME").unwrap_or(d.cargo);
         d.root = var("DEEPSPACE_ROOT").unwrap_or(d.root);
         let config = var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
         let user_dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
-        d.downloads = downloads_dir(&user_dirs, home);
+        d.downloads =
+            downloads_dir(&user_dirs, home).filter(|p| holds_only_downloads(p, &d, &config));
         d
     }
 }
@@ -126,6 +131,22 @@ fn downloads_dir(user_dirs: &str, home: &Path) -> Option<PathBuf> {
     (dir != home).then_some(dir)
 }
 
+/// Whether `dir` can be a Downloads folder: not a system folder, and not one
+/// that holds the home folder or the user's settings, data or caches, whose
+/// old contents would then be offered as downloads.
+fn holds_only_downloads(dir: &Path, dirs: &CleanupDirs, config: &Path) -> bool {
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let forms = [dir.to_path_buf(), real(dir)];
+    let kept = [&dirs.home, config, &dirs.data, &dirs.cache];
+    forms.iter().all(|f| {
+        f.parent().is_some()
+            && system_refusal(f).is_none()
+            && !kept
+                .iter()
+                .any(|k| k.starts_with(f) || real(k).starts_with(f))
+    })
+}
+
 const DAY: u64 = 86_400;
 const OLD_DOWNLOAD_DAYS: u64 = 90;
 const CACHEDIR_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
@@ -142,6 +163,16 @@ pub fn cleanup(tree: &Tree, dirs: &CleanupDirs, now: u64) -> Vec<CleanupItem> {
     old_downloads(tree, dirs, now, &mut found);
     trash(tree, dirs, &mut found);
     builds(tree, dirs, &mut found);
+
+    // A folder with the home or Downloads folder inside is never offered
+    // whole, as when Downloads is kept in a cache.
+    let holding: HashSet<NodeId> = [Some(&dirs.home), dirs.downloads.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|p| tree.find(p))
+        .flat_map(|id| tree.ancestors(id))
+        .collect();
+    found.retain(|i| !holding.contains(&i.id));
 
     // Outer items first; at one depth the kind order decides.
     let depth = |id| tree.ancestors(id).count();
@@ -171,6 +202,15 @@ pub fn age_checked(tree: &Tree, dirs: &CleanupDirs, id: NodeId) -> Option<u64> {
     let by_age =
         dirs.downloads.as_deref() == Some(parent) || parent == dirs.root.join("var/tmp").as_path();
     by_age.then(|| newest_mtime(tree, id))
+}
+
+/// Size and date the scan saw for a file; `None` for anything else. Removal
+/// compares the disk against this; see [`crate::Target::file`].
+pub fn file_seen(tree: &Tree, id: NodeId) -> Option<FileState> {
+    (tree.kind(id) == NodeKind::File).then(|| FileState {
+        size: tree.size(id, SizeMode::Apparent),
+        mtime: tree.mtime(id),
+    })
 }
 
 fn dir_at(tree: &Tree, path: &Path) -> Option<NodeId> {
@@ -253,6 +293,7 @@ fn old_downloads(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut Vec<Cleanu
     let limit = OLD_DOWNLOAD_DAYS * DAY;
     out.extend(
         tree.children(dir)
+            .filter(|&id| !in_a_trash(&tree.path(id)))
             .filter(|&id| now.saturating_sub(newest_mtime(tree, id)) >= limit)
             .map(|id| CleanupItem {
                 id,
@@ -707,6 +748,113 @@ mod tests {
             assert_eq!(of(&line), at("/home/u/Downloads"), "{unusable}");
         }
         assert_eq!(of("#XDG_DOWNLOAD_DIR=\"/no\""), at("/home/u/Downloads"));
+    }
+
+    #[test]
+    fn a_scanned_file_is_removed_unless_it_changed_after_the_scan() {
+        use crate::{Removal, Target};
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path().canonicalize().unwrap();
+        for name in ["same", "edited", "one", "folder/x"] {
+            write(&r, name, "1234");
+            age(&r, name, 50);
+        }
+        fs::hard_link(r.join("one"), r.join("two")).unwrap();
+        let mut w = Walk::start(&r, WalkOptions::default()).unwrap();
+        w.wait();
+        let tree = w.tree();
+        // Appended to, with its date put back.
+        write(&r, "edited", "12345");
+        age(&r, "edited", 50);
+        let home = r.join("home");
+        let go = |name: &str| {
+            let mut t = Target::of(&r.join(name)).unwrap();
+            t.file = file_seen(&tree, tree.find(&r.join(name)).unwrap());
+            crate::remove(&t, Removal::Permanent, &home)
+        };
+        assert!(go("edited").unwrap_err().message.contains("scan again"));
+        assert!(r.join("edited").exists());
+        for name in ["same", "one", "two", "folder"] {
+            go(name).unwrap();
+            assert!(!r.join(name).exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_downloads_folder_that_holds_more_than_downloads_is_not_used() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        let home = root.join("u");
+        fs::create_dir_all(home.join("dl")).unwrap();
+        symlink(&home, root.join("tohome")).unwrap();
+        let mut dirs = CleanupDirs::for_home(&home, UID);
+        dirs.cache = root.join("elsewhere/cache");
+        let config = home.join(".config");
+        let usable = |p: PathBuf| holds_only_downloads(&p, &dirs, &config);
+        for p in [
+            PathBuf::from("/"),
+            PathBuf::from("/var/lib"),
+            PathBuf::from("/usr/share"),
+            root.clone(),
+            home.clone(),
+            root.join("tohome"),
+            home.join(".config"),
+            home.join(".local"),
+            home.join(".local/share"),
+            root.join("elsewhere"),
+        ] {
+            assert!(!usable(p.clone()), "{p:?}");
+        }
+        for p in [
+            home.join("dl"),
+            home.join("missing"),
+            home.join(".config/app/dl"),
+            root.join("elsewhere/cache/dl"),
+            PathBuf::from("/mnt/dl"),
+        ] {
+            assert!(usable(p.clone()), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_cache_that_holds_the_downloads_folder_is_not_offered_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        write(h, ".cache/app/dl/old.iso", "1");
+        write(h, ".cache/app/dl/new.iso", "1");
+        write(h, ".cache/other/x", "1");
+        age(h, ".cache/app/dl/old.iso", 100);
+        age(h, ".cache/app/dl/new.iso", 1);
+        let mut w = Walk::start(h, WalkOptions::default()).unwrap();
+        w.wait();
+        let tree = w.tree();
+        let mut dirs = CleanupDirs::for_home(h, UID);
+        dirs.downloads = Some(h.join(".cache/app/dl"));
+        let mut got: Vec<_> = cleanup(&tree, &dirs, NOW)
+            .iter()
+            .map(|i| tree.path(i.id).strip_prefix(h).unwrap().to_path_buf())
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                PathBuf::from(".cache/app/dl/old.iso"),
+                PathBuf::from(".cache/other")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_disks_trash_folder_is_not_an_old_download() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        for name in [".Trash-7", ".Trash"] {
+            write(h, &format!("Downloads/{name}/files/x"), "1");
+            for p in ["files/x", "files", ""] {
+                age(h, &format!("Downloads/{name}/{p}"), 400);
+            }
+        }
+        assert!(run(h, h).is_empty());
     }
 
     #[test]

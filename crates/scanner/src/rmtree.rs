@@ -23,6 +23,46 @@ pub(crate) struct Identity {
     pub kind: NodeKind,
 }
 
+/// A file as the scan saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FileState {
+    /// Zero for a further hard link to a file the scan already counted.
+    pub size: u64,
+    /// In the seconds the scan tree stores.
+    pub mtime: u64,
+}
+
+/// What an item has to be to be removed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Expect {
+    pub id: Identity,
+    pub file: Option<FileState>,
+}
+
+impl Expect {
+    fn check(&self, st: &libc::stat) -> io::Result<()> {
+        if identity(st) != self.id {
+            return Err(changed());
+        }
+        let Some(seen) = self.file.filter(|_| self.id.kind == NodeKind::File) else {
+            return Ok(());
+        };
+        let size = u64::try_from(st.st_size).unwrap_or(0);
+        let counted_elsewhere = seen.size == 0 && st.st_nlink > 1;
+        if mtime_of(st) != seen.mtime || (size != seen.size && !counted_elsewhere) {
+            return Err(io::Error::other("it changed since the scan; scan again"));
+        }
+        Ok(())
+    }
+}
+
+/// Modification time in the seconds the scan tree stores.
+// The field's width differs between targets.
+#[allow(clippy::unnecessary_cast)]
+fn mtime_of(st: &libc::stat) -> u64 {
+    (st.st_mtime as i64).clamp(0, i64::from(u32::MAX)) as u64
+}
+
 /// Why an item was not removed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -31,6 +71,10 @@ pub struct Failure {
     /// Every error behind it was a lack of permission, so removing it with
     /// administrator rights could succeed.
     pub denied: bool,
+    /// For an item checked by age of which a part was removed: the newest
+    /// date in the rest. The removal itself renewed the folders' dates, so a
+    /// second try has to compare against this.
+    pub newest: Option<u64>,
 }
 
 impl Failure {
@@ -38,6 +82,7 @@ impl Failure {
         Failure {
             message: format!("{}: {}", name.to_string_lossy(), plain(e)),
             denied: is_denied(e),
+            newest: None,
         }
     }
 }
@@ -47,6 +92,7 @@ impl From<String> for Failure {
         Failure {
             message,
             denied: false,
+            newest: None,
         }
     }
 }
@@ -191,33 +237,51 @@ pub(crate) fn open_dir_path(path: &Path) -> io::Result<OwnedFd> {
     Ok(cur)
 }
 
-/// Whether `name` inside the folder `parent` is still the item `expect`.
-pub(crate) fn still_is(parent: &Path, name: &OsStr, expect: Identity) -> io::Result<bool> {
+/// An error unless `name` inside the folder `parent` is still `expect`.
+pub(crate) fn still_is(parent: &Path, name: &OsStr, expect: &Expect) -> io::Result<()> {
     let dir = open_dir_path(parent)?;
-    Ok(identity(&stat_at(dir.as_raw_fd(), &cstr(name)?)?) == expect)
+    expect.check(&stat_at(dir.as_raw_fd(), &cstr(name)?)?)
 }
 
-/// The newest modification time on disk of `name` inside the folder `parent`
-/// and of everything in it, in the seconds the scan tree stores. Links are
-/// not followed and folders on another disk are not entered.
-pub(crate) fn newest_mtime(parent: &Path, name: &OsStr, dev: u64) -> io::Result<u64> {
+/// The newest modification times found in an item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Newest {
+    pub folders: u64,
+    pub others: u64,
+}
+
+impl Newest {
+    pub fn any(self) -> u64 {
+        self.folders.max(self.others)
+    }
+}
+
+/// The newest modification times on disk of `name` inside the folder
+/// `parent` and of everything in it. Links are not followed and folders on
+/// another disk are not entered.
+pub(crate) fn newest_mtime(parent: &Path, name: &OsStr, dev: u64) -> io::Result<Newest> {
     let dir = open_dir_path(parent)?;
     newest_at(dir.as_raw_fd(), &cstr(name)?, dev, 0)
 }
 
-fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<u64> {
+fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<Newest> {
     let st = stat_at(parent, name)?;
-    // The field's width differs between targets.
-    #[allow(clippy::unnecessary_cast)]
-    let mut newest = (st.st_mtime as i64).clamp(0, i64::from(u32::MAX)) as u64;
+    let mut newest = Newest::default();
     let id = identity(&st);
-    if id.kind == NodeKind::Dir && id.dev == dev {
+    if id.kind != NodeKind::Dir {
+        newest.others = mtime_of(&st);
+        return Ok(newest);
+    }
+    newest.folders = mtime_of(&st);
+    if id.dev == dev {
         if depth >= MAX_DEPTH {
             return Err(io::Error::other("folders are nested too deeply"));
         }
         let dir = open_dir(parent, name)?;
         for child in list(&dir)? {
-            newest = newest.max(newest_at(dir.as_raw_fd(), &child, dev, depth + 1)?);
+            let inside = newest_at(dir.as_raw_fd(), &child, dev, depth + 1)?;
+            newest.folders = newest.folders.max(inside.folders);
+            newest.others = newest.others.max(inside.others);
         }
     }
     Ok(newest)
@@ -225,7 +289,7 @@ fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<u
 
 /// Removes `name` inside the folder `parent` (a canonical path) if it is
 /// still `expect`. The message names what could not be removed and why.
-pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: Identity) -> Result<(), Failure> {
+pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: &Expect) -> Result<(), Failure> {
     let dir = open_dir_path(parent).map_err(|e| Failure::of(&e, name))?;
     let cname = cstr(name).map_err(|e| Failure::of(&e, name))?;
     let mut failures = Failures::default();
@@ -233,7 +297,7 @@ pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: Identity) -> R
         dir.as_raw_fd(),
         &cname,
         Some(expect),
-        expect.dev,
+        expect.id.dev,
         &mut failures,
         0,
     );
@@ -332,6 +396,7 @@ impl Failures {
         Err(Failure {
             message,
             denied: self.denied,
+            newest: None,
         })
     }
 }
@@ -343,7 +408,7 @@ fn changed() -> io::Error {
 fn remove_entry(
     parent: RawFd,
     name: &CStr,
-    expect: Option<Identity>,
+    expect: Option<&Expect>,
     dev: u64,
     failures: &mut Failures,
     depth: usize,
@@ -355,8 +420,8 @@ fn remove_entry(
         Err(e) => return Err(e),
     };
     let id = identity(&st);
-    if expect.is_some_and(|e| e != id) {
-        return Err(changed());
+    if let Some(e) = expect {
+        e.check(&st)?;
     }
     let unlink = |flags| {
         // SAFETY: valid descriptor and C string.
@@ -460,8 +525,12 @@ pub(crate) mod tests {
         identity(&stat_at(dir.as_raw_fd(), &c).unwrap())
     }
 
+    fn any(id: Identity) -> Expect {
+        Expect { id, file: None }
+    }
+
     fn rm(p: &Path) -> Result<(), Failure> {
-        remove_checked(p.parent().unwrap(), p.file_name().unwrap(), id_of(p))
+        remove_checked(p.parent().unwrap(), p.file_name().unwrap(), &any(id_of(p)))
     }
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
@@ -537,7 +606,7 @@ pub(crate) mod tests {
         fs::rename(&victim, root.join("moved")).unwrap();
         fs::create_dir(&victim).unwrap();
         fs::write(victim.join("new"), "new").unwrap();
-        let e = remove_checked(&root, OsStr::new("victim"), expect).unwrap_err();
+        let e = remove_checked(&root, OsStr::new("victim"), &any(expect)).unwrap_err();
         assert!(e.message.contains("changed") && !e.denied, "{e}");
         assert!(victim.join("new").exists());
         assert!(root.join("moved/top").exists());
@@ -552,7 +621,7 @@ pub(crate) mod tests {
         fs::remove_file(root.join("thing")).unwrap();
         fs::create_dir(root.join("thing")).unwrap();
         fs::write(root.join("thing/x"), "x").unwrap();
-        assert!(remove_checked(&root, OsStr::new("thing"), expect).is_err());
+        assert!(remove_checked(&root, OsStr::new("thing"), &any(expect)).is_err());
         assert!(root.join("thing/x").exists());
     }
 
@@ -563,11 +632,11 @@ pub(crate) mod tests {
         let root = d.path().canonicalize().unwrap();
         fs::rename(&victim, root.join("moved")).unwrap();
         symlink(&outside, &victim).unwrap();
-        assert!(remove_checked(&root, OsStr::new("victim"), expect).is_err());
+        assert!(remove_checked(&root, OsStr::new("victim"), &any(expect)).is_err());
         outside_intact(&outside);
     }
 
-    fn with_hook(f: impl Fn(&CStr) + 'static, run: impl FnOnce()) {
+    pub(crate) fn with_hook(f: impl Fn(&CStr) + 'static, run: impl FnOnce()) {
         HOOK.with(|h| *h.borrow_mut() = Some(Box::new(f)));
         run();
         HOOK.with(|h| *h.borrow_mut() = None);

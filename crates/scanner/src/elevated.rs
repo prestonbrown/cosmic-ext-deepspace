@@ -1,10 +1,10 @@
 //! Removal with administrator rights: the app writes the items, one JSON
 //! line each, to `dspace-remove` started through pkexec, and reads one
-//! result line per item back. The helper runs every check of [`remove`]
-//! again itself and only ever removes permanently.
+//! result line per item back. The helper runs every check of a normal
+//! removal again itself and only ever removes permanently.
 
 use crate::event::NodeKind;
-use crate::remove::{admin_refusal, remove, Removal, Target};
+use crate::remove::{remove_as_admin, FileState, Target};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
@@ -22,6 +22,7 @@ struct Request {
     ino: u64,
     kind: NodeKind,
     newest: Option<u64>,
+    file: Option<FileState>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -40,6 +41,7 @@ pub fn request(targets: &[Target]) -> Vec<u8> {
             ino: t.ino,
             kind: t.kind,
             newest: t.newest,
+            file: t.file,
         };
         serde_json::to_writer(&mut out, &r).expect("plain data serializes");
         out.push(b'\n');
@@ -66,13 +68,9 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
             ino: r.ino,
             kind: r.kind,
             newest: r.newest,
+            file: r.file,
         };
-        let error = match admin_refusal(&target.path, home) {
-            Some(why) => Some(format!("{}: {why}", target.path.display())),
-            None => remove(&target, Removal::Permanent, home)
-                .err()
-                .map(|f| f.message),
-        };
+        let error = remove_as_admin(&target, home).err().map(|f| f.message);
         serde_json::to_writer(
             &mut out,
             &Reply {
@@ -123,19 +121,51 @@ mod tests {
         // `b` is replaced after it was chosen.
         fs::rename(root.join("b"), root.join("b.old")).unwrap();
         fs::write(root.join("b"), "new").unwrap();
+        // `c` was edited after the scan.
+        fs::write(root.join("c"), "edited").unwrap();
+        let mut c = Target::of(&root.join("c")).unwrap();
+        c.file = Some(FileState { size: 1, mtime: 1 });
 
         let mut answer = Vec::new();
-        serve(&request(&[a, b, own_home])[..], &mut answer, &home).unwrap();
+        serve(&request(&[a, b, own_home, c])[..], &mut answer, &home).unwrap();
         let (got, error) = replies(&answer[..]);
         assert!(error.is_none());
 
-        assert_eq!(got.len(), 3);
+        assert_eq!(got.len(), 4);
         assert_eq!(got[0], (root.join("a"), None));
         assert!(got[1].1.as_deref().is_some_and(|e| e.contains("changed")));
         assert!(got[2].1.is_some(), "the home folder is never removed");
+        assert!(got[3].1.as_deref().is_some_and(|e| e.contains("changed")));
+        assert!(root.join("c").exists());
         assert!(!root.join("a").exists());
         assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "new");
         assert!(home.exists());
+    }
+
+    #[test]
+    fn the_helper_keeps_to_its_own_places() {
+        // Dot-names in /tmp belong to running sessions; a user may remove
+        // them, the helper may not.
+        let d = tempfile::Builder::new()
+            .prefix(".dspace")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let file = d.path().join("x");
+        fs::write(&file, "x").unwrap();
+        let t = Target::of(&file).unwrap();
+        let mut answer = Vec::new();
+        serve(
+            &request(&[t])[..],
+            &mut answer,
+            Path::new("/home/nobody-here"),
+        )
+        .unwrap();
+        let (got, _) = replies(&answer[..]);
+        assert!(got[0]
+            .1
+            .as_deref()
+            .is_some_and(|e| e.contains("administrator")));
+        assert!(file.exists());
     }
 
     #[test]
@@ -147,11 +177,13 @@ mod tests {
             ino: 2,
             kind: NodeKind::File,
             newest: Some(7),
+            file: Some(FileState { size: 5, mtime: 6 }),
         };
         let line = request(&[t]);
         let r: Request = serde_json::from_slice(&line[..line.len() - 1]).unwrap();
         assert_eq!(r.path, p.as_os_str().as_bytes());
         assert_eq!(r.newest, Some(7), "the age check travels to the helper");
+        assert_eq!(r.file, Some(FileState { size: 5, mtime: 6 }));
     }
 
     #[test]

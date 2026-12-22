@@ -7,10 +7,10 @@
 
 use crate::event::NodeKind;
 use crate::fs_filter::MountTable;
-pub use crate::rmtree::Failure;
 use crate::rmtree::{
-    empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Identity,
+    empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Expect, Identity,
 };
+pub use crate::rmtree::{Failure, FileState};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -34,6 +34,9 @@ pub struct Target {
     /// For an item offered because it is old: the newest modification time
     /// the scan saw in it. It is not removed if anything inside is newer.
     pub newest: Option<u64>,
+    /// For a file: what the scan saw. It is not removed if its size or
+    /// modification time is another now.
+    pub file: Option<FileState>,
 }
 
 impl Target {
@@ -53,14 +56,18 @@ impl Target {
                 NodeKind::File
             },
             newest: None,
+            file: None,
         })
     }
 
-    fn identity(&self) -> Identity {
-        Identity {
-            dev: self.dev,
-            ino: self.ino,
-            kind: self.kind,
+    fn expect(&self) -> Expect {
+        Expect {
+            id: Identity {
+                dev: self.dev,
+                ino: self.ino,
+                kind: self.kind,
+            },
+            file: self.file,
         }
     }
 }
@@ -218,7 +225,7 @@ fn refusal_of_normal(p: &Path, homes: &[PathBuf], mounts: &MountTable) -> Option
     system_refusal(p)
 }
 
-fn system_refusal(p: &Path) -> Option<&'static str> {
+pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
     let parts: Vec<&str> = p
         .components()
         .skip(1)
@@ -265,6 +272,22 @@ pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<(), Failure>
     remove_with(target, how, home, &mounts, trash_item)
 }
 
+/// [`remove`] for the administrator helper: permanent, and only where
+/// [`admin_refusal`] allows it.
+pub fn remove_as_admin(target: &Target, home: &Path) -> Result<(), Failure> {
+    let mounts = MountTable::from_proc()
+        .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
+    let refuse = |p: &Path| refusal(p, home, &mounts).or_else(|| admin_refusal(p, home));
+    remove_unless(
+        refuse,
+        target,
+        Removal::Permanent,
+        home,
+        &mounts,
+        trash_item,
+    )
+}
+
 /// Whether this user may add and remove entries in `dir`.
 /// False only when permissions keep the user from changing `dir`; a
 /// read-only disk or any other reason counts as changeable, since an
@@ -291,26 +314,38 @@ fn remove_with(
     mounts: &MountTable,
     trash: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), Failure> {
-    if let Some(why) = refusal(&target.path, home, mounts) {
+    let refuse = |p: &Path| refusal(p, home, mounts);
+    remove_unless(refuse, target, how, home, mounts, trash)
+}
+
+/// Removes the item unless `refuse` gives a reason against its path or
+/// against where that path really leads.
+fn remove_unless(
+    refuse: impl Fn(&Path) -> Option<&'static str>,
+    target: &Target,
+    how: Removal,
+    home: &Path,
+    mounts: &MountTable,
+    trash: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), Failure> {
+    if let Some(why) = refuse(&target.path) {
         return Err(why.into());
     }
     let (parent, name) = resolve(&target.path)?;
     // The checks above looked at the path as given; look again at the real
     // location in case a folder on the way was replaced by a link.
     let real = parent.join(&name);
-    if let Some(why) = refusal(&real, home, mounts) {
+    if let Some(why) = refuse(&real) {
         return Err(why.into());
     }
     let shown = name.to_string_lossy();
-    match still_is(&parent, &name, target.identity()) {
-        Ok(true) => {}
-        Ok(false) => return Err(format!("{shown}: it changed since it was chosen").into()),
-        Err(e) => return Err(Failure::of(&e, &name)),
-    }
-    if let Some(seen) = target.newest.filter(|&s| s < u64::MAX) {
+    let expect = target.expect();
+    still_is(&parent, &name, &expect).map_err(|e| Failure::of(&e, &name))?;
+    let seen = target.newest.filter(|&s| s < u64::MAX);
+    if let Some(seen) = seen {
         let newest =
             newest_mtime(&parent, &name, target.dev).map_err(|e| Failure::of(&e, &name))?;
-        if newest > seen {
+        if newest.any() > seen {
             return Err(
                 format!("{shown}: something in it changed since the scan; scan again").into(),
             );
@@ -334,12 +369,21 @@ fn remove_with(
     // trash keeps it, so nothing is lost; permanent removal has no such gap.
     match how {
         Removal::Permanent if target.kind == NodeKind::Dir && is_trash_folder(&real, home) => {
-            empty_trash(&parent, &name, target.identity())
+            empty_trash(&parent, &name, expect.id)
         }
-        Removal::Permanent => remove_checked(&parent, &name, target.identity()),
+        Removal::Permanent => remove_checked(&parent, &name, &expect).map_err(|mut f| {
+            // Only folders are newer because of the removal; anything else
+            // newer than the scan saw is the user's.
+            f.newest = seen.and_then(|seen| {
+                let left = newest_mtime(&parent, &name, target.dev).ok()?;
+                (left.others <= seen).then(|| left.any())
+            });
+            f
+        }),
         Removal::Trash => trash(&real).map_err(|e| Failure {
             message: format!("{shown}: {e}"),
             denied: !can_change(&parent) || kept_by_sticky(&parent, &name),
+            newest: None,
         }),
     }
 }
@@ -354,7 +398,10 @@ fn data_home(home: &Path) -> PathBuf {
 
 /// Whether `path` is in a Trash already, so moving it there means nothing.
 pub fn in_trash(path: &Path, home: &Path) -> bool {
-    in_a_trash(path) || path.starts_with(data_home(home).join("Trash"))
+    in_a_trash(path)
+        || home_forms(&data_home(home))
+            .iter()
+            .any(|d| path.starts_with(d.join("Trash")))
 }
 
 /// Whether `path` is a Trash folder itself: the home Trash, or a disk's
@@ -380,7 +427,7 @@ fn trash_folder_of(path: &Path, data: &Path) -> bool {
 
 /// Inside, or itself, a trash folder: the home Trash or a disk's `.Trash`
 /// or `.Trash-UID`. Moving it to the Trash would move a trash into itself.
-fn in_a_trash(path: &Path) -> bool {
+pub(crate) fn in_a_trash(path: &Path) -> bool {
     path.ancestors().any(|a| {
         let name = a
             .file_name()
@@ -553,6 +600,148 @@ mod tests {
         then(&file, 1_000_000);
         go(Removal::Permanent).unwrap();
         assert!(!folder.exists());
+    }
+
+    fn dated(p: &Path, secs: u64) {
+        let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        fs::File::open(p).unwrap().set_modified(t).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_as_the_scan_saw_it_is_not_removed() {
+        let f = fixture();
+        let file = f.root.join("work/notes");
+        fs::write(&file, "four").unwrap();
+        dated(&file, 1_000_000);
+        let mut t = Target::of(&file).unwrap();
+        t.file = Some(FileState {
+            size: 4,
+            mtime: 1_000_000,
+        });
+        let m = MountTable::default();
+        let kept = |why: &str| {
+            for how in [Removal::Trash, Removal::Permanent] {
+                let e = remove_with(&t, how, &f.home, &m, never).unwrap_err();
+                assert_eq!(
+                    e.message, "notes: it changed since the scan; scan again",
+                    "{why}"
+                );
+                assert!(!e.denied);
+            }
+            assert!(file.exists());
+        };
+        for secs in [1_000_001, 999_999] {
+            dated(&file, secs);
+            kept("another date, same size");
+        }
+        fs::write(&file, "longer").unwrap();
+        dated(&file, 1_000_000);
+        kept("another size, same date");
+
+        fs::write(&file, "FOUR").unwrap();
+        dated(&file, 1_000_000);
+        remove_with(&t, Removal::Permanent, &f.home, &m, never).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_hard_link_counted_elsewhere_is_judged_by_its_date() {
+        let f = fixture();
+        let (a, b) = (f.root.join("work/a"), f.root.join("work/b"));
+        fs::write(&a, "four").unwrap();
+        fs::hard_link(&a, &b).unwrap();
+        dated(&a, 1_000_000);
+        let mut t = Target::of(&b).unwrap();
+        let m = MountTable::default();
+        let seen = |mtime| Some(FileState { size: 0, mtime });
+        t.file = seen(999_999);
+        assert!(remove_with(&t, Removal::Permanent, &f.home, &m, never).is_err());
+        t.file = seen(1_000_000);
+        remove_with(&t, Removal::Permanent, &f.home, &m, never).unwrap();
+        assert!(a.exists() && !b.exists());
+
+        // An empty file that was filled is not such a link.
+        let mut t = Target::of(&a).unwrap();
+        t.file = seen(1_000_000);
+        assert!(remove_with(&t, Removal::Permanent, &f.home, &m, never).is_err());
+    }
+
+    #[test]
+    fn an_old_item_removed_in_part_can_be_tried_again_unless_it_gained_something() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = fixture();
+        let item = f.root.join("work/item");
+        let locked = item.join("sub");
+        fs::write(item.join("loose"), "x").unwrap();
+        for p in ["sub/f", "sub", "loose", ""] {
+            dated(&item.join(p), 1_000_000);
+        }
+        let lock = |mode| {
+            fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let mut t = Target::of(&item).unwrap();
+        t.newest = Some(1_000_000);
+        let m = MountTable::default();
+        let go = |t: &Target| remove_with(t, Removal::Permanent, &f.home, &m, never);
+
+        lock(0o555);
+        let e = go(&t).unwrap_err();
+        lock(0o755);
+        assert!(e.denied && !item.join("loose").exists());
+        // The item's own date is now that of the removal.
+        assert!(go(&t).is_err());
+        t.newest = e.newest;
+        assert!(t.newest.is_some());
+
+        fs::write(locked.join("f"), "edited").unwrap();
+        dated(&locked.join("f"), 4_000_000_000);
+        assert!(go(&t).is_err(), "edited after the first try");
+        dated(&locked.join("f"), 1_000_000);
+        go(&t).unwrap();
+        assert!(!item.exists());
+    }
+
+    #[test]
+    fn something_saved_into_an_old_item_while_it_is_removed_blocks_a_second_try() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = fixture();
+        let item = f.root.join("work/item");
+        fs::create_dir(item.join("locked")).unwrap();
+        fs::write(item.join("locked/f"), "x").unwrap();
+        for p in ["locked/f", "locked", "sub/f", "sub", ""] {
+            dated(&item.join(p), 1_000_000);
+        }
+        let locked = item.join("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let mut t = Target::of(&item).unwrap();
+        t.newest = Some(1_000_000);
+        let edited = locked.join("f");
+        let m = MountTable::default();
+        crate::rmtree::tests::with_hook(
+            move |name| {
+                if name.to_bytes() == b"locked" {
+                    fs::write(&edited, "edited").unwrap();
+                }
+            },
+            || {
+                let e = remove_with(&t, Removal::Permanent, &f.home, &m, never).unwrap_err();
+                assert_eq!(e.newest, None);
+            },
+        );
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn a_second_reason_is_asked_about_the_place_a_path_really_leads_to() {
+        let f = fixture();
+        symlink(f.root.join("work"), f.root.join("via")).unwrap();
+        let t = Target::of(&f.root.join("via/item")).unwrap();
+        let real = f.root.join("work/item");
+        let refuse = |p: &Path| (p == real).then_some("not there");
+        let m = MountTable::default();
+        let e = remove_unless(refuse, &t, Removal::Permanent, &f.home, &m, never).unwrap_err();
+        assert_eq!(e.message, "not there");
+        assert!(real.exists());
     }
 
     fn refused(path: &str) -> bool {

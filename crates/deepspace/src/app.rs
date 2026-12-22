@@ -640,6 +640,7 @@ impl App {
             .filter_map(|&id| {
                 let mut target = self.targets.get(&id)?.clone();
                 target.newest = scanner::age_checked(&tree, &dirs, id);
+                target.file = scanner::file_seen(&tree, id);
                 Some((id, target, tree.size(id, mode)))
             })
             .collect();
@@ -1320,7 +1321,7 @@ pub fn current_target(path: &Path, kind: NodeKind, mtime: u64) -> std::io::Resul
         Ok(t)
     } else {
         Err(std::io::Error::other(
-            "it changed since the scan; scan again first",
+            "it changed since the scan; scan again",
         ))
     }
 }

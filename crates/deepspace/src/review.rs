@@ -156,7 +156,7 @@ impl Review {
     }
 
     pub fn finished(&mut self, path: &Path, result: Result<(), Failure>) {
-        let Some(item) = self.items.iter().find(|i| i.target.path == path) else {
+        let Some(item) = self.items.iter_mut().find(|i| i.target.path == path) else {
             return;
         };
         match result {
@@ -164,7 +164,12 @@ impl Review {
                 self.removed.push(item.id);
                 self.freed += item.size;
             }
-            Err(e) => self.failed.push((path.to_path_buf(), e)),
+            Err(e) => {
+                if e.newest.is_some() {
+                    item.target.newest = e.newest;
+                }
+                self.failed.push((path.to_path_buf(), e));
+            }
         }
     }
 
@@ -225,6 +230,7 @@ impl Review {
                     self.failed[at].1 = Failure {
                         message,
                         denied: false,
+                        newest: None,
                     }
                 }
             }
@@ -250,6 +256,7 @@ mod tests {
             ino: 2,
             kind: NodeKind::Dir,
             newest: None,
+            file: None,
         }
     }
 
@@ -311,6 +318,7 @@ mod tests {
             Err(Failure {
                 message: m.into(),
                 denied: true,
+                newest: None,
             })
         };
         let a = r.take_next().unwrap();
@@ -388,11 +396,30 @@ mod tests {
                 Err(Failure {
                     message,
                     denied: true,
+                    newest: None,
                 }),
             );
         }
         let offered: Vec<_> = r.denied().map(|i| i.target.path.clone()).collect();
         assert_eq!(offered, [PathBuf::from("/var/tmp/theirs")]);
+    }
+
+    #[test]
+    fn an_item_removed_in_part_is_handed_to_the_helper_with_its_new_date() {
+        let mut r = review(&["/home/u/a"]);
+        r.items[0].target.newest = Some(5);
+        r.go(Removal::Permanent);
+        r.confirm();
+        let t = r.take_next().unwrap();
+        let failure = Failure {
+            message: "Permission denied".into(),
+            denied: true,
+            newest: Some(9),
+        };
+        r.finished(&t.path, Err(failure));
+        assert_eq!(r.take_next(), None);
+        r.ask_admin();
+        assert_eq!(r.start_admin()[0].newest, Some(9));
     }
 
     #[test]
@@ -406,6 +433,7 @@ mod tests {
             Err(Failure {
                 message: "a: Permission denied".into(),
                 denied: true,
+                newest: None,
             }),
         );
         r.take_next();
@@ -431,6 +459,7 @@ mod tests {
                 Err(Failure {
                     message,
                     denied: true,
+                    newest: None,
                 }),
             );
         }
