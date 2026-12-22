@@ -141,8 +141,9 @@ fn terminal_cmd(stem: &str, bin: PathBuf, dir: &Path) -> Command {
 /// `path` via `ShowItems`; on any failure (no service, no method, no
 /// session bus) fall back to `xdg-open` on the parent directory.
 pub async fn reveal_in_file_manager(path: &Path) {
-    if let Err(e) = show_items(path).await {
-        eprintln!("deepspace: FileManager1 ShowItems failed: {e}; opening parent with xdg-open");
+    if show_items(path).await.is_err() {
+        let now = crate::app::clock();
+        eprintln!("{now} FileManager1 ShowItems failed; opening the folder with xdg-open");
         let target = path.parent().unwrap_or(path);
         if let Err(e) = Command::new("xdg-open")
             .arg(target)
@@ -150,7 +151,11 @@ pub async fn reveal_in_file_manager(path: &Path) {
             .stderr(Stdio::null())
             .spawn()
         {
-            eprintln!("deepspace: xdg-open fallback failed: {e}");
+            eprintln!(
+                "{} xdg-open fallback failed: {}",
+                crate::app::clock(),
+                e.kind()
+            );
         }
     }
 }

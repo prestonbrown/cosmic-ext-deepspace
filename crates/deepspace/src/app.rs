@@ -319,7 +319,7 @@ impl App {
         {
             recents::push_recent(&mut self.recents, walk.tree().root_path());
             if let Err(e) = recents::save(&self.recents) {
-                eprintln!("{} recent folders not saved: {e}", clock());
+                eprintln!("{} recent folders not saved: {}", clock(), e.kind());
             }
             let mode = self.browse.mode;
             self.browse = Browse {
@@ -440,7 +440,7 @@ impl App {
                 })
                 .await;
                 if let Ok(Err(e)) = done {
-                    eprintln!("{} choices not saved: {e}", clock());
+                    eprintln!("{} choices not saved: {}", clock(), e.kind());
                 }
             },
             |()| cosmic::Action::App(Message::Saved),
@@ -724,8 +724,13 @@ impl App {
         };
         let (how, home) = (review.how, self.home.clone());
         let path = target.path.clone();
+        let size = review
+            .items
+            .iter()
+            .find(|i| i.target.path == path)
+            .map_or(0, |i| i.size);
         let guard = self.removal_guard();
-        eprintln!("{} removing {} ({how:?})", clock(), path.display());
+        eprintln!("{} removing 1 item of {size} bytes ({how:?})", clock());
         let unfinished = Unfinished::start();
         Task::perform(
             async move {
@@ -744,11 +749,7 @@ impl App {
     }
 
     fn show_admin_walk(&mut self, walk: Arc<Walk>, root: &Path) -> Task<Message> {
-        eprintln!(
-            "{} showing the administrator scan of {}",
-            clock(),
-            root.display()
-        );
+        eprintln!("{} showing the administrator scan", clock());
         let disks = self.show_walk(walk);
         self.scan_root = Some(root.to_path_buf());
         self.as_admin = true;
@@ -921,8 +922,8 @@ impl App {
             }
             Message::Grew(scan_id, grew) => {
                 if scan_id == self.scan_id {
-                    if let Some(e) = &grew.error {
-                        eprintln!("{} {e}", clock());
+                    if grew.error.is_some() {
+                        eprintln!("{} the scan history could not be used", clock());
                     }
                     self.grew = Some(grew);
                 }
@@ -1086,8 +1087,8 @@ impl App {
                 );
             }
             Message::AdminRemoved(result) => {
-                if let Some(e) = &result.1 {
-                    eprintln!("{} administrator removal: {e}", clock());
+                if result.1.is_some() {
+                    eprintln!("{} the administrator removal failed", clock());
                 }
                 let Some(r) = &mut self.review else {
                     return Task::none();
@@ -1110,7 +1111,7 @@ impl App {
                 self.admin_progress = progress.clone();
                 let history = recents::state_dir().join("history");
                 let scan_id = self.scan_id;
-                eprintln!("{} administrator scan of {}", clock(), root.display());
+                eprintln!("{} administrator scan started", clock());
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
@@ -1153,7 +1154,12 @@ impl App {
             }
             Message::Removed(path, result) => {
                 if let Err(e) = &result {
-                    eprintln!("{} not removed: {e}", clock());
+                    let why = if e.denied {
+                        "permission denied"
+                    } else {
+                        "other error"
+                    };
+                    eprintln!("{} 1 item not removed: {why}", clock());
                 }
                 let ok = result.is_ok();
                 if let Some(r) = &mut self.review {
