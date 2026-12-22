@@ -45,7 +45,7 @@ marked items before anything happens. <kbd>Ctrl</kbd>+<kbd>?</kbd> shows the key
 | `~/.cache/thumbnails/` | Thumbnails, shared with other apps |
 
 `XDG_STATE_HOME` and `XDG_CACHE_HOME` are followed, and `DEEPSPACE_STATE_DIR` moves the first three. The app's
-log on standard error names the folders it scans and the items it removes.
+log on standard error holds counts, sizes and kinds of errors, not file or folder names.
 
 ## What it connects to
 
@@ -55,10 +55,6 @@ Previewer, and `pkexec` for administrator work.
 ## Known limits
 
 - Linux only, with .deb packages for amd64.
-- Cleanup looks for Downloads in `~/Downloads` only.
-- In a window narrower than 980 pixels the list of pages is hidden, and in a small window the list beside the
-  chart is cut off.
-- Files of other users in shared folders such as `/var/tmp` cannot be removed.
 
 ## Building
 

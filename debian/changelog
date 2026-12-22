@@ -4,6 +4,17 @@ cosmic-ext-deepspace (0.1.1) unstable; urgency=medium
     shortcuts (Ctrl+?).
   * Closing the window finishes the removal under way first, and no longer
     risks a crash.
+  * Narrow windows keep every page reachable from a button in the header.
+  * Old downloads counts a folder as old only when nothing inside it changed
+    for 90 days, and follows the Downloads folder set for your account.
+  * Downloads and temporary files that changed since the scan are not
+    removed.
+  * Emptying the Trash keeps the Trash folder, and items in a Trash are
+    offered only permanent deletion.
+  * Other users' files in shared folders such as /var/tmp can be deleted as
+    administrator.
+  * The journal command is shown with sudo.
+  * The log no longer names files or folders.
   * Adds a manual.
 
  -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 22 Dec 2026 17:00:00 -0500

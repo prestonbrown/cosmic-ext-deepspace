@@ -40,8 +40,11 @@ with several hard links is counted once.
 The ring chart shows the folder named in the middle. The inner ring is what is directly inside it, each ring
 further out is one level deeper, and the angle of a segment is its share of the folder. Items too small to draw
 are merged into a gray segment.
-In a window narrower than 980 pixels the list of pages on the left is hidden, so make the window wider to reach
-Cleanup and the other pages.
+
+The list on the left switches between the Overview, Cleanup and the other pages. The button at the top left
+shows or hides it. In a window narrower than 980 pixels it starts hidden, and in a very narrow one it covers the
+page until you pick something. A small window also puts the list under the chart and the details under a list,
+and leaves out the charts above lists.
 
 - Click a folder, in the chart or in the list, to open it.
 - Click the middle of the chart, or the up button above it, to go back up. At the top of a scan, the up button
@@ -94,18 +97,18 @@ group covers before picking all of it.
 | App caches | Each file or folder directly in `~/.cache` and in `~/.var/app/<app>/cache` |
 | Editor and browser caches | Cache folders of VS Code, Code - OSS, Code Insiders, VSCodium, Cursor, Chrome, Chromium, Brave, Edge, Slack, Discord and Signal |
 | Flatpak leftovers | The whole `~/.var/app/<app>` folder of an app that is no longer installed, including its settings and saved data |
-| Old downloads | Files and folders directly in `~/Downloads` not changed for 90 days |
+| Old downloads | Files and folders directly in your Downloads folder with nothing changed in them for 90 days |
 | Build folders | `target` next to `Cargo.toml`, `node_modules` next to `package.json`, Python `.venv` or `venv`, CMake `build`, and folders marked with `CACHEDIR.TAG` |
 | System caches | Downloaded `.deb` files in `/var/cache/apt/archives`, `/var/cache/dnf`, crash dumps in `/var/lib/systemd/coredump`, and items in `/var/tmp` unchanged for 30 days |
 
 Things to check before you remove them:
 
-- A folder in Downloads is judged by its own date, which does not change when a file deeper inside is edited.
+- A folder in Downloads is as new as the newest thing anywhere inside it. One with an unreadable part is not listed.
 - A virtual environment or `node_modules` has to be installed again before the project runs.
-- Removing the Trash deletes what is in it for good. It cannot go to the Trash again, so choose
-  **Delete permanently**.
+- Deleting a Trash empties it for good. The Trash folder itself stays.
 
-`CARGO_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME` are followed. The Downloads folder is always `~/Downloads`.
+`CARGO_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME` are followed. The Downloads folder is the one in
+`~/.config/user-dirs.dirs`, else `~/Downloads`. If it is set to your home folder, there is none.
 
 **Commands.** Some things should be removed by the tool that owns them. The last entry on the left shows
 commands for those, with a **Copy** button. Deepspace never runs them. You see the ones that apply to your
@@ -116,7 +119,7 @@ system:
 | `flatpak uninstall --unused` | Runtimes and extensions no app needs |
 | `docker system prune` | Stopped containers, unused networks, dangling images and build cache |
 | `podman system prune` | Stopped containers, unused pods and dangling images |
-| `journalctl --vacuum-time=4weeks` | Logs older than four weeks (put `sudo` in front for the system's logs) |
+| `sudo journalctl --vacuum-time=4weeks` | Logs older than four weeks |
 | `sudo apt autoremove --purge` | Old kernels and other packages apt no longer needs |
 | `sudo snap remove <name> --revision=<n>` | Old Snap revisions |
 | `sudo apt clean` | Package files apt keeps after installing |
@@ -136,7 +139,8 @@ Under each chart, and on the search page, you can filter by type, smallest size 
 changed. The Old files page has no "changed" filter; use its chart. **Clear** removes the filters. They are
 kept between runs, one set for each page.
 
-Click a row to select it and see it in the panel on the right. Tick its box to mark it.
+Click a row to select it and see it in the panel on the right, or under the list in a small window. Tick its box
+to mark it.
 
 ## Duplicates
 
@@ -186,11 +190,15 @@ In the review, untick anything to keep it, then choose:
   back only then.
 - **Delete permanently…** asks a second time. Deleted items cannot be put back.
 
+Items already in a Trash can only be deleted permanently. When everything marked is in one, that is the only
+choice; otherwise the dialog names them, and **Move to Trash** leaves them marked.
+
 **Stop** finishes the item being removed and starts no other. Closing the window does the same. At the end the
 dialog lists what could not be removed and why.
 
 Each item is checked again just before it is removed. If it is no longer the same file or folder that you
-marked, it is left alone. Removal deletes a symbolic link itself, never what it points to, and does not go into
+marked, it is left alone. Items in Downloads and `/var/tmp` are also left alone if something in them changed
+since the scan. Removal deletes a symbolic link itself, never what it points to, and does not go into
 another disk.
 
 **Never removed.** The review shows these as "Can't be removed":
@@ -204,9 +212,8 @@ another disk.
   be removed)
 - another user's home folder itself
 
-**Items that cannot go to the Trash.** Items already in a Trash, and items on some volumes such as a btrfs
-subvolume, fail with a message saying to delete them permanently. Items on another disk go to that disk's own
-trash folder.
+**Items that cannot go to the Trash.** Items on some volumes, such as a btrfs subvolume, fail with a message
+saying to delete them permanently. Items on another disk go to that disk's own trash folder.
 
 ## Administrator rights
 
@@ -297,11 +304,13 @@ filesystem data, snapshots, or deleted files a program still has open.
 **"it changed since the scan; scan again first"** or **"it changed since it was chosen."** The item is no
 longer what you saw. Scan again and mark it again.
 
-**"it can't move to the Trash from this volume"** or **"it is already in a Trash."** Choose **Delete
-permanently**.
+**"something in it changed since the scan; scan again."** A download or temporary file has newer content than
+the scan saw. Scan again and look before marking it.
 
-**"Operation not permitted" for something in `/var/tmp`.** It belongs to another user. Deepspace cannot remove
-it.
+**"it can't move to the Trash from this volume."** Choose **Delete permanently**.
+
+**"Permission denied" for something in `/var/tmp`.** It belongs to another user. Use **Delete … as
+administrator…** at the end of the review.
 
 **"No other copy of … is left that is unchanged."** A duplicate was changed or removed after the search. Search
 again.

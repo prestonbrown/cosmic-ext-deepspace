@@ -14,6 +14,8 @@ lists the largest and old files, finds duplicate files, searches by name, and sh
 .PP
 Nothing is removed until the marked items have been reviewed. They go to the Trash unless permanent deletion is chosen
 and confirmed.
+What is already in a Trash can only be deleted permanently; deleting a Trash folder empties it and keeps the folder.
+The log on standard error holds counts, sizes and kinds of errors, not file or folder names.
 Scanning folders and deleting items your account may not touch asks for the administrator password through
 .BR pkexec (1).
 .SH OPTIONS
@@ -76,6 +78,11 @@ The folder for the three state files, in place of
 .TP
 .B CARGO_HOME\fR, \fBXDG_CACHE_HOME\fR, \fBXDG_DATA_HOME
 Where the cleanup suggestions look.
+.TP
+.B XDG_CONFIG_HOME
+Where
+.I user\-dirs.dirs
+is read from, which names the Downloads folder.
 .TP
 .B TERMINAL
 The terminal opened on a folder, when
