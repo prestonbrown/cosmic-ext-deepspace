@@ -132,6 +132,17 @@ pub fn cleanup(tree: &Tree, dirs: &CleanupDirs, now: u64) -> Vec<CleanupItem> {
     kept
 }
 
+/// For an item of a folder whose things are offered by age (downloads and
+/// `/var/tmp`), the newest date the scan saw in it. Removal compares the
+/// disk against this; see [`crate::Target::newest`].
+pub fn age_checked(tree: &Tree, dirs: &CleanupDirs, id: NodeId) -> Option<u64> {
+    let path = tree.path(id);
+    let parent = path.parent()?;
+    let by_age =
+        dirs.downloads.as_deref() == Some(parent) || parent == dirs.root.join("var/tmp").as_path();
+    by_age.then(|| newest_mtime(tree, id))
+}
+
 fn dir_at(tree: &Tree, path: &Path) -> Option<NodeId> {
     tree.find(path).filter(|&id| tree.kind(id) == NodeKind::Dir)
 }
@@ -601,6 +612,28 @@ mod tests {
             run(h, h),
             [("Downloads/untouched".to_string(), CleanupKind::OldDownloads)]
         );
+    }
+
+    #[test]
+    fn only_things_offered_by_age_are_rechecked_for_age() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        for rel in ["Downloads/f/deep", "var/tmp/t", ".cache/c"] {
+            write(h, rel, "1");
+        }
+        age(h, "Downloads/f/deep", 100);
+        age(h, "Downloads/f", 200);
+        let mut w = Walk::start(h, WalkOptions::default()).unwrap();
+        w.wait();
+        let tree = w.tree();
+        let mut dirs = CleanupDirs::for_home(h, UID);
+        dirs.root = h.to_path_buf();
+        let of = |rel: &str| age_checked(&tree, &dirs, tree.find(&h.join(rel)).unwrap());
+        assert_eq!(of("Downloads/f"), Some(NOW - 100 * DAY));
+        assert!(of("var/tmp/t").is_some());
+        assert_eq!(of(".cache/c"), None);
+        assert_eq!(of("Downloads"), None);
+        assert_eq!(of("Downloads/f/deep"), None);
     }
 
     #[test]

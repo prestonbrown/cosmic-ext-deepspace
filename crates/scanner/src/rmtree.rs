@@ -164,6 +164,32 @@ pub(crate) fn still_is(parent: &Path, name: &OsStr, expect: Identity) -> io::Res
     Ok(identity(&stat_at(dir.as_raw_fd(), &cstr(name)?)?) == expect)
 }
 
+/// The newest modification time on disk of `name` inside the folder `parent`
+/// and of everything in it, in the seconds the scan tree stores. Links are
+/// not followed and folders on another disk are not entered.
+pub(crate) fn newest_mtime(parent: &Path, name: &OsStr, dev: u64) -> io::Result<u64> {
+    let dir = open_dir_path(parent)?;
+    newest_at(dir.as_raw_fd(), &cstr(name)?, dev, 0)
+}
+
+fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<u64> {
+    let st = stat_at(parent, name)?;
+    // The field's width differs between targets.
+    #[allow(clippy::unnecessary_cast)]
+    let mut newest = (st.st_mtime as i64).clamp(0, i64::from(u32::MAX)) as u64;
+    let id = identity(&st);
+    if id.kind == NodeKind::Dir && id.dev == dev {
+        if depth >= MAX_DEPTH {
+            return Err(io::Error::other("folders are nested too deeply"));
+        }
+        let dir = open_dir(parent, name)?;
+        for child in list(&dir)? {
+            newest = newest.max(newest_at(dir.as_raw_fd(), &child, dev, depth + 1)?);
+        }
+    }
+    Ok(newest)
+}
+
 /// Removes `name` inside the folder `parent` (a canonical path) if it is
 /// still `expect`. The message names what could not be removed and why.
 pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: Identity) -> Result<(), Failure> {

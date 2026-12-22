@@ -616,11 +616,16 @@ impl App {
         let Some(walk) = &self.walk else { return };
         let tree = walk.tree();
         let mode = self.browse.mode.into();
+        let dirs = CleanupDirs::from_env(&self.home);
         let items = self
             .marks
             .ids()
             .iter()
-            .filter_map(|&id| Some((id, self.targets.get(&id)?.clone(), tree.size(id, mode))))
+            .filter_map(|&id| {
+                let mut target = self.targets.get(&id)?.clone();
+                target.newest = scanner::age_checked(&tree, &dirs, id);
+                Some((id, target, tree.size(id, mode)))
+            })
             .collect();
         match scanner::fs_filter::MountTable::from_proc() {
             Ok(mounts) => {

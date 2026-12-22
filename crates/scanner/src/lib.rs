@@ -22,7 +22,7 @@ pub mod tree;
 pub mod types;
 pub mod walk;
 
-pub use cleanup::{cleanup, CleanupDirs, CleanupItem, CleanupKind};
+pub use cleanup::{age_checked, cleanup, CleanupDirs, CleanupItem, CleanupKind};
 pub use cleanup_linux::{cleanup_commands, CleanupCommand, SystemFacts};
 pub use disks::{disks, Disk};
 pub use dupes::{Dupes, FileCopy};

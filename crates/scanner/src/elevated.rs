@@ -21,6 +21,7 @@ struct Request {
     dev: u64,
     ino: u64,
     kind: NodeKind,
+    newest: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -38,6 +39,7 @@ pub fn request(targets: &[Target]) -> Vec<u8> {
             dev: t.dev,
             ino: t.ino,
             kind: t.kind,
+            newest: t.newest,
         };
         serde_json::to_writer(&mut out, &r).expect("plain data serializes");
         out.push(b'\n');
@@ -63,6 +65,7 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
             dev: r.dev,
             ino: r.ino,
             kind: r.kind,
+            newest: r.newest,
         };
         let error = match admin_refusal(&target.path, home) {
             Some(why) => Some(format!("{}: {why}", target.path.display())),
@@ -143,10 +146,12 @@ mod tests {
             dev: 1,
             ino: 2,
             kind: NodeKind::File,
+            newest: Some(7),
         };
         let line = request(&[t]);
         let r: Request = serde_json::from_slice(&line[..line.len() - 1]).unwrap();
         assert_eq!(r.path, p.as_os_str().as_bytes());
+        assert_eq!(r.newest, Some(7), "the age check travels to the helper");
     }
 
     #[test]

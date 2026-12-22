@@ -232,6 +232,7 @@ mod tests {
             dev: 1,
             ino: 2,
             kind: NodeKind::Dir,
+            newest: None,
         }
     }
 

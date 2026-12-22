@@ -8,7 +8,7 @@
 use crate::event::NodeKind;
 use crate::fs_filter::MountTable;
 pub use crate::rmtree::Failure;
-use crate::rmtree::{plain, remove_checked, still_is, Identity};
+use crate::rmtree::{newest_mtime, plain, remove_checked, still_is, Identity};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -29,6 +29,9 @@ pub struct Target {
     pub dev: u64,
     pub ino: u64,
     pub kind: NodeKind,
+    /// For an item offered because it is old: the newest modification time
+    /// the scan saw in it. It is not removed if anything inside is newer.
+    pub newest: Option<u64>,
 }
 
 impl Target {
@@ -47,6 +50,7 @@ impl Target {
             } else {
                 NodeKind::File
             },
+            newest: None,
         })
     }
 
@@ -301,6 +305,15 @@ fn remove_with(
         Ok(false) => return Err(format!("{shown}: it changed since it was chosen").into()),
         Err(e) => return Err(Failure::of(&e, &name)),
     }
+    if let Some(seen) = target.newest.filter(|&s| s < u64::MAX) {
+        let newest =
+            newest_mtime(&parent, &name, target.dev).map_err(|e| Failure::of(&e, &name))?;
+        if newest > seen {
+            return Err(
+                format!("{shown}: something in it changed since the scan; scan again").into(),
+            );
+        }
+    }
     if how == Removal::Trash {
         let home_trash = data_home(home).join("Trash");
         if in_a_trash(&real) || real.starts_with(&home_trash) {
@@ -411,6 +424,45 @@ mod tests {
 1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
 2 1 8:2 / /mnt/data rw - ext4 /dev/sda2 rw\n\
 3 1 8:3 / /run/media/me/stick rw - vfat /dev/sdb1 rw\n";
+
+    #[test]
+    fn an_old_item_that_gained_something_newer_is_not_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().canonicalize().unwrap();
+        let folder = home.join("old");
+        fs::create_dir_all(folder.join("a/b")).unwrap();
+        let file = folder.join("a/b/notes");
+        fs::write(&file, "1").unwrap();
+        let then = |p: &Path, secs: u64| {
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+            fs::File::open(p).unwrap().set_modified(t).unwrap();
+        };
+        for p in [&file, &folder.join("a/b"), &folder.join("a"), &folder] {
+            then(p, 1_000_000);
+        }
+        let mut target = Target::of(&folder).unwrap();
+        target.newest = Some(1_000_000);
+        let mounts = MountTable::from_mountinfo("");
+        let trashed = Cell::new(false);
+        let go = |how| {
+            remove_with(&target, how, &home, &mounts, |_| {
+                trashed.set(true);
+                Ok(())
+            })
+        };
+
+        // Edited in place: no folder's own date moves.
+        then(&file, 2_000_000);
+        for how in [Removal::Trash, Removal::Permanent] {
+            let e = go(how).unwrap_err();
+            assert!(e.message.contains("changed since the scan"), "{e}");
+        }
+        assert!(!trashed.get() && file.exists());
+
+        then(&file, 1_000_000);
+        go(Removal::Permanent).unwrap();
+        assert!(!folder.exists());
+    }
 
     fn refused(path: &str) -> bool {
         let m = MountTable::from_mountinfo(MOUNTS);
