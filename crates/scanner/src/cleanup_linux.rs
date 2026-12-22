@@ -409,7 +409,7 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
         add(
             "System journal",
             "Keeps the last four weeks of logs and drops older ones.",
-            "journalctl --vacuum-time=4weeks",
+            "sudo journalctl --vacuum-time=4weeks",
             sum(journal),
         );
     }
@@ -696,7 +696,7 @@ mod tests {
             [
                 "flatpak uninstall --unused",
                 "docker system prune",
-                "journalctl --vacuum-time=4weeks"
+                "sudo journalctl --vacuum-time=4weeks"
             ]
         );
 
@@ -711,7 +711,7 @@ mod tests {
             [
                 "docker system prune",
                 "podman system prune",
-                "journalctl --vacuum-time=4weeks"
+                "sudo journalctl --vacuum-time=4weeks"
             ]
         );
         assert!(c[0].size.unwrap() >= 50_000);
