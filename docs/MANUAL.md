@@ -26,8 +26,8 @@ recently. Click one, or use **Choose a folder…**. You can also pass a folder o
 folder with Deepspace from your file manager.
 
 The chart fills while the scan runs. A bar shows progress and, after a few seconds, the time left. The first
-scan of a folder has nothing to measure against, so its bar moves without filling. The button at the top right
-stops a scan; afterward it scans the folder again. The house button at the top left goes back to the start
+scan of a folder has nothing to measure against, so its bar moves without filling. The stop button at the top
+right stops a scan; afterward it scans the folder again. The house button at the top left goes back to the start
 page.
 
 A scan reads names, sizes and dates. It does not follow symbolic links or enter other mounted disks, and a file
@@ -39,15 +39,16 @@ with several hard links is counted once.
 
 The ring chart shows the folder named in the middle. The inner ring is what is directly inside it, each ring
 further out is one level deeper, and the angle of a segment is its share of the folder. Items too small to draw
-are merged into a gray segment.
+are merged into a grayish segment.
 
 The list on the left switches between the Overview, Cleanup and the other pages. The button at the top left
 shows or hides it. In a window narrower than 980 pixels it starts hidden, and in a very narrow one it covers the
 page until you pick something. A small window also puts the list under the chart and the details under a list,
-and leaves out the charts above lists. A very short one also leaves out the ring chart.
+and leaves out the charts above lists. A window that is both narrow and very short also leaves out the Overview
+chart.
 
 - Click a folder, in the chart or in the list, to open it.
-- Click the middle of the chart, or the up button above it, to go back up. At the top of a scan, the up button
+- Click the middle of the ring chart, or the up button above the chart, to go back up. At the top of a scan, the up button
   scans the folder above.
 - Click a file to select it.
 
@@ -60,8 +61,8 @@ size.
 
 ![The same folder as a treemap](images/treemap.png)
 
-When the scan covers a whole disk, the chart also shows its free space and any space in use that the scan did
-not see.
+When the scan covers a whole disk, the top level of the chart also shows its free space and any large enough
+space in use that the scan did not see. This needs **Size on disk**.
 
 ## Looking at one item
 
@@ -71,17 +72,17 @@ it changed. A selected file also shows a thumbnail when the system can make one.
 - **Preview** (files): opens [Previewer](https://github.com/prestonbrown/cosmic-ext-previewer), if it is
   installed.
 - **Open** (files): opens it in its default app.
-- **Open a terminal here** (folders).
+- **Open a terminal here** (folders and links).
 - **Show in Files**: shows it in your file manager.
 - **Copy the path**.
-- **Mark for removal**, or **Keep** to unmark it.
+- **Mark for removal**, or **Keep** to unmark it. The scanned folder itself has no such button.
 
-Right-clicking a row in the list also marks or unmarks it.
+Right-clicking a row in the list beside the chart also marks or unmarks it.
 
 ## Cleanup
 
 The Cleanup page lists things in the scanned folder that can usually be removed to free space. Nothing is
-ticked for you. Pick a group on the left, tick items, then [review](#removing-items) them. **Pick all** and
+ticked for you. Pick a group on the left (from a menu in a narrow window), tick items, then [review](#removing-items) them. **Pick all** and
 **Pick none** apply to the whole group. The chart shows the size of each group; click one to show only that
 group.
 
@@ -135,12 +136,12 @@ system:
 have not changed for a year, also up to 300. Each page has a chart, of file types or of ages; click a bar to narrow the list,
 and click it again to widen it.
 
-Type in **Find by name** to search files and folders. Plain text matches any part of a name; with `*` or `?`
-the whole name has to match. Case is ignored. Results are listed largest first.
+When the scan is done, type in **Find by name** to search files and folders. Plain text matches any part of a
+name; with `*` or `?` the whole name has to match. Case is ignored. Up to 300 results are listed, largest first.
 
 Under each chart, and on the search page, you can filter by type, smallest size and how long ago a file
-changed. The Old files page has no "changed" filter; use its chart. **Clear** removes the filters. They are
-kept between runs, one set for each page.
+changed. The Old files page has no "changed" filter; use its chart. A filtered search lists only files.
+**Clear** removes the filters. They are kept between runs, one set for each page.
 
 Click a row to select it and see it in the panel on the right, or under the list in a small window. Tick its box
 to mark it.
@@ -160,6 +161,7 @@ The search ticks copies for you:
 
 - In each group the copy with the oldest change date is kept and the others are ticked.
 - If the two oldest copies have the same change time, none is ticked. Pick the ones to remove.
+- A copy that changed since the scan is not ticked.
 - The 200 groups that waste the most space are listed. Nothing in the rest is ticked.
 
 Change the ticks as you like. One copy of each group has to stay: the box of the last unticked copy is grayed
@@ -171,8 +173,9 @@ Ticked copies are marked like any other item. Nothing happens to them until you 
 ## What grew
 
 After a complete scan Deepspace keeps the size of each folder of 10 MiB or more. The next time you scan the
-same folder, this page lists the folders that grew or shrank since then. Where one folder inside accounts for
-nearly all of a change, only that one is listed. Click a row to open that folder.
+same folder, this page lists up to 200 folders that grew or shrank since then, by size on disk. Where one folder
+inside accounts for at least 90% of a change, the outer folder is left out. Click a row to open that folder, if it
+is still there.
 
 ![Folders that changed since the earlier scan](images/grew.png)
 
@@ -249,8 +252,8 @@ There is no settings window. Deepspace remembers these choices:
 | Rings or treemap | Rings |
 | Type, size and age filters, for Largest files, Old files and search | None |
 
-The size switch (**Size on disk** to start with) and the smallest duplicate size (1 MiB) are not kept. Colors
-follow the COSMIC theme.
+The size switch (**Size on disk** to start with) and the smallest duplicate size (1 MiB) are not kept. The
+window follows the COSMIC theme. Chart colors are fixed.
 
 ## Keyboard reference
 
@@ -267,7 +270,8 @@ Press <kbd>Ctrl</kbd>+<kbd>?</kbd> to see this list in the app.
 | Ctrl+? | Show or hide the keyboard shortcuts |
 | Esc | Close the dialog, menu or panel, clear the search, or deselect |
 
-The arrows and Enter work on the list of the Overview page. The Back button of a mouse also goes up.
+Up and Down step through the list of the Overview page. The Back button of a mouse, pressed over the chart, also
+goes up.
 
 ## Command line
 
@@ -292,7 +296,7 @@ The scanner the app uses for administrator scans also prints a size tree in a te
 | `--apparent` | Show file lengths instead of space used |
 | `--cross-mounts` | Continue into other mounted disks |
 | `--json` | Write one JSON event per line |
-| `-q`, `--quiet` | No progress on standard error |
+| `-q`, `--quiet` | No progress output |
 
 ## Troubleshooting
 
@@ -302,7 +306,7 @@ administrator**.
 **"… in use that this scan can't see."** The disk holds more than the scan found: unreadable folders,
 filesystem data, snapshots, or deleted files a program still has open.
 
-**"… is a kernel filesystem, not disk space."** Folders such as `/proc` and `/sys` are not scanned.
+**"… is a kernel filesystem (…), not disk space."** Folders such as `/proc` and `/sys` are not scanned.
 
 **"it changed since the scan; scan again"** or **"it changed since it was chosen."** The item is no longer what
 you saw. Scan again and mark it again.
@@ -318,14 +322,15 @@ administrator…** at the end of the review.
 **"No other copy of … is left that is unchanged."** A duplicate was changed or removed after the search. Search
 again.
 
-**"Not authorized, so nothing was done."** The administrator password was not accepted or the prompt was
-closed.
+**"Not authorized, so nothing was done."** The password prompt was closed.
 
-**"No way to ask for the administrator password was found."** No polkit agent is running in your session.
+**"No way to ask for the administrator password was found."** The password was not accepted, your account is
+not allowed, or no polkit agent is running in your session.
 
 **"The helper program … was not found."** The package is incomplete; install it again.
 
 **"Previews need the Previewer app."** Install
 [cosmic-ext-previewer](https://github.com/prestonbrown/cosmic-ext-previewer), or use **Open**.
 
-**No thumbnails for videos or PDFs.** Install `bubblewrap`. Thumbnail programs run only inside it.
+**No thumbnails for videos or PDFs.** Install `bubblewrap` and a thumbnailer for that file type. Thumbnail
+programs run only inside `bubblewrap`.

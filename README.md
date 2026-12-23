@@ -12,7 +12,7 @@ The [manual](docs/MANUAL.md) explains each task, including exactly what each cle
 - Scans a folder or a whole disk and shows it as a ring chart or a treemap beside a list of the largest items.
 - Suggests cleanups: caches, build folders, old downloads, leftovers of removed Flatpak apps and the Trash.
 - Lists the largest and the old files, searches by name, and shows what grew since the last scan.
-- Finds duplicate files by comparing their bytes. It ticks all but the oldest copy.
+- Finds duplicate files by comparing their bytes. Where one copy is oldest, it ticks the others.
 - Moves items to the Trash, or deletes them permanently after a second confirmation.
 - Scans, and deletes, with the administrator password where your account is not allowed to.
 
@@ -32,7 +32,7 @@ administrator scans and deletes), and suggests `cosmic-ext-previewer` (for previ
 ## Using it
 
 Start Deepspace from the app library, or run `cosmic-ext-deepspace FOLDER`. Click a disk or folder, open
-folders in the chart, and mark what you want gone with a tick box or <kbd>Delete</kbd>. **Review…** lists the
+folders in the chart, and mark what you want gone with the trash button, a tick box or <kbd>Delete</kbd>. **Review…** lists the
 marked items before anything happens. <kbd>Ctrl</kbd>+<kbd>?</kbd> shows the keys.
 
 ## Where data is stored

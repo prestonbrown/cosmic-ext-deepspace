@@ -49,7 +49,7 @@ descends into other file systems.
 .B \-\-depth
 limits the printed tree (default 32).
 .B \-q
-hides progress on standard error.
+turns off progress output.
 .SH FILES
 .TP
 .I /usr/libexec/cosmic-ext-deepspace/dspace-remove
@@ -78,6 +78,8 @@ The folder for the three state files, in place of
 .TP
 .B CARGO_HOME\fR, \fBXDG_CACHE_HOME\fR, \fBXDG_DATA_HOME
 Where the cleanup suggestions look.
+.B XDG_CACHE_HOME
+also moves the thumbnail cache.
 .TP
 .B XDG_CONFIG_HOME
 Where
