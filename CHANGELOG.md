@@ -1,5 +1,9 @@
 # Deepspace changelog
 
+## 0.1.2 (not released yet)
+
+- The package now includes the licenses of the fonts built into it.
+
 ## 0.1.1 (2026-12-22)
 
 - A file that changed since the scan is not removed, nor is a download or temporary folder with changes inside.
