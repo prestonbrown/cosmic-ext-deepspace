@@ -38,7 +38,9 @@ fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, S
 fn why(code: Option<i32>, stderr: &[u8], fallback: &str) -> String {
     match code {
         Some(126) => "Not authorized, so nothing was done.".into(),
-        Some(127) => "No way to ask for the administrator password was found.".into(),
+        Some(127) => {
+            "The administrator password was not accepted or could not be asked for.".into()
+        }
         _ => {
             let said = String::from_utf8_lossy(stderr);
             let last = said.trim().lines().last().unwrap_or(fallback).to_string();

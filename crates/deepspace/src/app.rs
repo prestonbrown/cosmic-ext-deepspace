@@ -1270,6 +1270,8 @@ impl App {
     fn shortcut(&mut self, k: Shortcut) -> Task<Message> {
         let selected = self.browse.selected.as_ref().map(|d| d.id);
         match k {
+            // These move through the Overview, which the other pages hide.
+            Shortcut::Next | Shortcut::Previous | Shortcut::Up if self.page != Page::Map => {}
             Shortcut::Next | Shortcut::Previous => {
                 let step = if k == Shortcut::Next { 1 } else { -1 };
                 if let Some(id) = self.browse.neighbor(step) {

@@ -478,7 +478,7 @@ fn actions<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
     if d.kind == NodeKind::File {
         actions = actions
             .push(act(
-                "view-reveal-symbolic",
+                "document-viewer-symbolic",
                 "Preview (Space)",
                 Message::Preview,
             ))

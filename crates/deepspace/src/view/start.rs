@@ -54,7 +54,7 @@ pub(crate) fn disk_icon(d: &Disk) -> &'static str {
     if d.removable {
         "drive-removable-media-symbolic"
     } else {
-        "drive-harddisk-symbolic"
+        "drive-harddisk-system-symbolic"
     }
 }
 

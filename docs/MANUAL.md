@@ -270,7 +270,7 @@ Press <kbd>Ctrl</kbd>+<kbd>?</kbd> to see this list in the app.
 | Ctrl+? | Show or hide the keyboard shortcuts |
 | Esc | Close the dialog, menu or panel, clear the search, or deselect |
 
-Up and Down step through the list of the Overview page. The Back button of a mouse, pressed over the chart, also
+Up, Down and going up a folder work on the Overview page. The Back button of a mouse, pressed over the chart, also
 goes up.
 
 ## Command line
@@ -324,7 +324,7 @@ again.
 
 **"Not authorized, so nothing was done."** The password prompt was closed.
 
-**"No way to ask for the administrator password was found."** The password was not accepted, your account is
+**"The administrator password was not accepted or could not be asked for."** The password was not accepted, your account is
 not allowed, or no polkit agent is running in your session.
 
 **"The helper program … was not found."** The package is incomplete; install it again.
