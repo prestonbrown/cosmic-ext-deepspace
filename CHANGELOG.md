@@ -1,0 +1,18 @@
+# Deepspace changelog
+
+## 0.1.1 (2026-12-22)
+
+- A file that changed since the scan is not removed, nor is a download or temporary folder with changes inside.
+- Old downloads counts a folder as old only when nothing inside it changed for 90 days, and follows the Downloads folder set for your account.
+- Emptying the Trash keeps the Trash folder, and items in a Trash are offered only permanent deletion.
+- Other users' files in shared folders such as `/var/tmp` can be deleted as administrator.
+- Closing the window finishes the removal under way first, and no longer risks a crash.
+- Narrow windows keep every page reachable from a button in the header.
+- The journal command is shown with `sudo`.
+- The log no longer names files or folders.
+- A menu with About Deepspace and a list of keyboard shortcuts (Ctrl+?).
+- New user manual.
+
+## 0.1.0 (2026-12-21)
+
+- First release: a sunburst chart and a treemap of a folder or disk, cleanup suggestions, largest and old files, duplicates, search by name, and what grew since the last scan.
