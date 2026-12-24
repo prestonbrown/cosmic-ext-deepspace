@@ -2,6 +2,7 @@
 
 ## 0.1.2 (not released yet)
 
+- Voice typing and input methods such as Fcitx can write in the text fields.
 - The package now includes the licenses of the fonts built into it.
 
 ## 0.1.1 (2026-12-22)
