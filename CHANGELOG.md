@@ -1,6 +1,6 @@
 # Deepspace changelog
 
-## 0.1.2 (not released yet)
+## 0.1.2 (2026-12-24)
 
 - Voice typing and input methods such as Fcitx can write in the text fields.
 - The package now includes the licenses of the fonts built into it.

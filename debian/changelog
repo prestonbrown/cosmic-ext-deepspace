@@ -1,3 +1,11 @@
+cosmic-ext-deepspace (0.1.2) unstable; urgency=medium
+
+  * Voice typing and input methods such as Fcitx can write in the text
+    fields.
+  * The package includes the licenses of the fonts built into it.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Thu, 24 Dec 2026 15:10:00 -0500
+
 cosmic-ext-deepspace (0.1.1) unstable; urgency=medium
 
   * A menu in the header opens About Deepspace and a list of keyboard

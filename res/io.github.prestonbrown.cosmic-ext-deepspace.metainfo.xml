@@ -81,6 +81,11 @@
   </provides>
 
   <releases>
+    <release version="0.1.2" date="2026-12-24">
+      <description>
+        <p>Voice typing and input methods such as Fcitx can write in the text fields.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-22">
       <description>
         <ul>

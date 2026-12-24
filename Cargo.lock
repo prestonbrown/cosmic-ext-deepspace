@@ -1257,7 +1257,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deepspace"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "crc32fast",
@@ -4361,7 +4361,7 @@ dependencies = [
 
 [[package]]
 name = "scanner"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "clap",

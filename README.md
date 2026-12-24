@@ -22,7 +22,7 @@ On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download t
 [releases page](https://github.com/prestonbrown/cosmic-ext-deepspace/releases) and install it:
 
 ```sh
-sudo apt install ./cosmic-ext-deepspace_0.1.1_amd64.deb
+sudo apt install ./cosmic-ext-deepspace_0.1.2_amd64.deb
 ```
 
 The release page also has `SHA256SUMS`. The package recommends `bubblewrap` (for thumbnails) and `pkexec` (for
