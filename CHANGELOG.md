@@ -1,5 +1,14 @@
 # Deepspace changelog
 
+## 0.1.3 (not released yet)
+
+- A removal with no problems shows a short message instead of a window. Moving to the Trash can be undone there.
+- Enter moves to the Trash and closes the result, and never deletes. Escape goes back one step.
+- Arrow keys, Enter and Delete no longer act on the list behind a dialog.
+- "Freed" is said only for files that were really deleted.
+- A file that could not be moved to the Trash shows a plain reason.
+- About says "Source code".
+
 ## 0.1.2 (2026-12-24)
 
 - Voice typing and input methods such as Fcitx can write in the text fields.

@@ -196,11 +196,19 @@ In the review, untick anything to keep it, then choose:
   back only then.
 - **Delete permanently…** asks a second time. Deleted items cannot be put back.
 
+<kbd>Enter</kbd> moves to the Trash. It never deletes. <kbd>Esc</kbd> goes back one step.
+
 Items already in a Trash can only be deleted permanently. When everything marked is in one, that is the only
 choice; otherwise the dialog names them, and **Move to Trash** leaves them marked.
 
-**Stop** finishes the item being removed and starts no other. Closing the window does the same. At the end the
-dialog lists what could not be removed and why.
+**Stop** finishes the item being removed and starts no other. Closing the window does the same.
+
+When everything went well the dialog closes and a short message says what was done. After a move to the Trash it
+has **Undo**, which puts the items back where they were. Nothing at the old place is replaced: an item whose name
+is taken, or whose folder is gone, stays in the Trash. The message goes away after a few seconds; after that, use
+the Trash in your file manager.
+
+When something could not be removed, the dialog stays and lists it with the reason.
 
 Each item is checked again just before it is removed. If it is no longer the same file or folder that you
 marked, it is left alone. So is a file whose size or date changed since the scan, and an item in Downloads or
@@ -263,7 +271,7 @@ Press <kbd>Ctrl</kbd>+<kbd>?</kbd> to see this list in the app.
 |---|---|
 | Up | Previous item in the list |
 | Down | Next item in the list |
-| Enter or Right | Open the selected folder |
+| Enter or Right | Open the selected folder; in a dialog, Enter presses its main button |
 | Backspace, Left or Alt+Up | Up one folder |
 | Space | Preview the selected file |
 | Delete | Mark the selected item for removal, or unmark it |

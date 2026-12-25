@@ -40,6 +40,8 @@ Budgets, on a warm cache with 4.3 million entries: scan under 1.5 s in the app, 
 
 ## Removal
 
+- A removal with nothing to report closes the review and shows a toast; after a move to the Trash it has Undo. The
+  review stays only when something failed. Enter never presses a button that deletes.
 - Items are marked first, then shown in a review list with sizes, where each can be unticked.
 - The default is the trash, following the freedesktop trash spec, on the item's own disk. The review says that space is
   freed only when the trash is emptied.

@@ -13,7 +13,7 @@ The [manual](docs/MANUAL.md) explains each task, including exactly what each cle
 - Suggests cleanups: caches, build folders, old downloads, leftovers of removed Flatpak apps and the Trash.
 - Lists the largest and the old files, searches by name, and shows what grew since the last scan.
 - Finds duplicate files by comparing their bytes. Where one copy is oldest, it ticks the others.
-- Moves items to the Trash, or deletes them permanently after a second confirmation.
+- Moves items to the Trash, with Undo, or deletes them permanently after a second confirmation.
 - Scans, and deletes, with the administrator password where your account is not allowed to.
 
 ## Install
