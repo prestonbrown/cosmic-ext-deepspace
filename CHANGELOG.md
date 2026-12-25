@@ -1,6 +1,6 @@
 # Deepspace changelog
 
-## 0.1.3 (not released yet)
+## 0.1.3 (2026-12-26)
 
 - A removal with no problems shows a short message instead of a window. Moving to the Trash can be undone there.
 - Enter moves to the Trash and closes the result, and never deletes. Escape goes back one step.
