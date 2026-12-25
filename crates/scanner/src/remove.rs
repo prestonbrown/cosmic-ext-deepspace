@@ -304,7 +304,18 @@ fn can_change(dir: &Path) -> bool {
 }
 
 fn trash_item(path: &Path) -> Result<(), String> {
-    trash::delete(path).map_err(|e| e.to_string())
+    trash::delete(path).map_err(|e| trash_reason(&e))
+}
+
+/// A Trash error in words for the user, without the library's debug form.
+fn trash_reason(e: &trash::Error) -> String {
+    match e {
+        trash::Error::FileSystem { source, .. } => plain(source),
+        trash::Error::Os { description, .. } | trash::Error::Unknown { description } => {
+            description.clone()
+        }
+        _ => "it could not be moved to the Trash".into(),
+    }
 }
 
 fn remove_with(
@@ -502,6 +513,15 @@ mod tests {
 1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
 2 1 8:2 / /mnt/data rw - ext4 /dev/sda2 rw\n\
 3 1 8:3 / /run/media/me/stick rw - vfat /dev/sdb1 rw\n";
+
+    #[test]
+    fn a_trash_error_reads_as_its_reason_alone() {
+        let e = trash::Error::FileSystem {
+            path: "/d/x".into(),
+            source: io::Error::from_raw_os_error(libc::EACCES),
+        };
+        assert_eq!(trash_reason(&e), "Permission denied");
+    }
 
     #[test]
     fn deleting_a_trash_folder_empties_it_and_keeps_the_folder() {
