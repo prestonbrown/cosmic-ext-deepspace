@@ -5,8 +5,8 @@
 //! finds the state of another kind of widget there, which panics. `alone` gives it a parent of its own, where its place
 //! is always the first. A name must also be in a window only once, and always on the same kind of widget.
 
-use cosmic::widget;
 use cosmic::Element;
+use cosmic::widget;
 
 /// `named` in a parent of its own, which has its size and adds nothing to it. A mouse area that listens to nothing is
 /// such a parent. A row would be taken for any other row that stood at the same place, with the state of what was in it.
@@ -18,11 +18,11 @@ pub fn alone<'a, M: Clone + 'a>(named: impl Into<Element<'a, M>>) -> Element<'a,
 #[cfg(test)]
 pub mod screen {
     use cosmic::iced::core::renderer::{Headless, Style};
-    use cosmic::iced::core::widget::operation::{black_box, focusable, Operation, Outcome};
-    use cosmic::iced::core::{clipboard, window, Event};
+    use cosmic::iced::core::widget::operation::{Operation, Outcome, black_box, focusable};
+    use cosmic::iced::core::{Event, clipboard, window};
     use cosmic::iced::runtime::user_interface::{Cache, UserInterface};
-    use cosmic::iced::{mouse, Color, Pixels, Size};
-    use cosmic::{widget::Id, Element};
+    use cosmic::iced::{Color, Pixels, Size, mouse};
+    use cosmic::{Element, widget::Id};
 
     pub struct Screen {
         renderer: cosmic::Renderer,
@@ -80,8 +80,8 @@ pub mod screen {
 #[cfg(test)]
 mod tests {
     use super::{alone, screen::Screen};
-    use cosmic::widget::{self, Id};
     use cosmic::Element;
+    use cosmic::widget::{self, Id};
 
     #[test]
     fn a_field_keeps_the_keyboard_when_a_line_comes_and_goes_above_it() {

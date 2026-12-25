@@ -9,6 +9,8 @@ pub mod dupes;
 pub mod keys;
 pub mod leave;
 pub mod lists;
+// The same file in every app that has it, in the 2024 style.
+#[rustfmt::skip]
 mod named;
 pub mod pagechart;
 pub mod prefs;
