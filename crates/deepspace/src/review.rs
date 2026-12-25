@@ -630,7 +630,11 @@ mod tests {
         }
         assert!(r.quiet());
         assert_eq!(r.removed_text().unwrap(), "2 items moved to the Trash");
-        let back: Vec<_> = r.in_the_trash().into_iter().map(|(id, t)| (id, t.path)).collect();
+        let back: Vec<_> = r
+            .in_the_trash()
+            .into_iter()
+            .map(|(id, t)| (id, t.path))
+            .collect();
         assert_eq!(
             back,
             [(2, PathBuf::from("/home/u/b")), (1, "/home/u/a".into())]

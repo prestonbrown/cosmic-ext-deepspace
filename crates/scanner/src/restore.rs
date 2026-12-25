@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// Moves `target` from the Trash to where it was. The error is for the user.
 pub fn restore(target: &Target, home: &Path) -> Result<(), String> {
-    let mounts =
-        MountTable::from_proc().map_err(|_| "Could not read the list of mounted disks")?;
+    let mounts = MountTable::from_proc().map_err(|_| "Could not read the list of mounted disks")?;
     let mut trashes = vec![data_home(home).join("Trash")];
     if let Some(top) = mounts.mount_of(&target.path) {
         // SAFETY: getuid cannot fail.

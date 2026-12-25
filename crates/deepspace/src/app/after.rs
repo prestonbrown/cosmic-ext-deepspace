@@ -2,9 +2,9 @@
 //! keys the review dialog answers.
 
 use super::{clock, App, Message};
+use crate::keys::Shortcut;
 use crate::leave::Unfinished;
 use crate::review::{Answer, Review};
-use crate::keys::Shortcut;
 use cosmic::app::Task;
 use cosmic::widget::toaster::{self, Toast};
 use scanner::{NodeId, Removal, Target};

@@ -563,9 +563,8 @@ mod tests {
     #[test]
     fn restoring_takes_a_removal_back() {
         let mut t = sample();
-        let totals = |t: &Tree| {
-            [ROOT, 1].map(|id| (t.size(id, SizeMode::Allocated), t.entries(id)))
-        };
+        let totals =
+            |t: &Tree| [ROOT, 1].map(|id| (t.size(id, SizeMode::Allocated), t.entries(id)));
         assert_eq!(totals(&t), [(47, 4), (41, 2)]);
         t.restore(3);
         assert_eq!(totals(&t), [(47, 4), (41, 2)], "it was never removed");
