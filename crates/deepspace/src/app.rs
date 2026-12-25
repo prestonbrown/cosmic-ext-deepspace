@@ -17,6 +17,7 @@ use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
 use cosmic::widget::about::About;
 use cosmic::widget::nav_bar;
+use cosmic::widget::toaster::{self, ToastId, Toasts};
 use cosmic::{Application, Element};
 use scanner::{CleanupDirs, Disk, NodeId, NodeKind, Walk, WalkOptions, WalkProgress, ROOT};
 use scanner::{Removal, Target};
@@ -25,6 +26,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+mod after;
+use after::Undo;
 
 /// How often a running scan is shown again.
 const SCAN_REFRESH: Duration = Duration::from_millis(150);
@@ -65,6 +69,15 @@ pub enum Message {
     Terminal(PathBuf),
     CopyPath(PathBuf),
     Key(Shortcut),
+    /// A plain Enter that no widget took.
+    Enter,
+    /// Put the keyboard on the dialog's button.
+    FocusDialog,
+    CloseToast(ToastId),
+    /// Put back what removal `.0` moved to the Trash; `.1` is its toast.
+    Undo(u64, ToastId),
+    /// What became of each item put back into the tree of scan `.0`.
+    Restored(u64, Vec<(NodeId, PathBuf, Result<(), String>)>),
     Note(Option<String>),
     /// Open or close the header menu.
     Menu,
@@ -216,6 +229,11 @@ pub struct App {
     /// Removed items not yet taken out of the tree, because a list build
     /// was reading it; the UI thread never waits for one.
     pending_removals: Vec<NodeId>,
+    /// Items put back, to be returned to the tree the same way.
+    pending_restores: Vec<NodeId>,
+    pub toasts: Toasts<Message>,
+    undo: Vec<Undo>,
+    undo_count: u64,
     /// The lists need building once the pending removals are applied.
     lists_stale: bool,
     /// The window was asked to close and waits for unfinished work.
@@ -359,6 +377,7 @@ impl App {
             self.marks.clear();
             self.targets.clear();
             self.pending_removals.clear();
+            self.pending_restores.clear();
             self.lists_stale = false;
             self.hovered = None;
             self.zoom = None;
@@ -656,11 +675,12 @@ impl App {
     /// Takes removed items out of the tree unless a list build is reading
     /// it. False while some are still waiting.
     fn apply_removals(&mut self) -> bool {
-        if self.pending_removals.is_empty() {
+        if self.pending_removals.is_empty() && self.pending_restores.is_empty() {
             return true;
         }
         let Some(walk) = self.walk.clone() else {
             self.pending_removals.clear();
+            self.pending_restores.clear();
             return true;
         };
         let Some(mut tree) = walk.try_tree_mut() else {
@@ -668,6 +688,9 @@ impl App {
         };
         for id in self.pending_removals.drain(..) {
             tree.remove(id);
+        }
+        for id in self.pending_restores.drain(..) {
+            tree.restore(id);
         }
         drop(tree);
         self.dupes.tree_changed();
@@ -737,7 +760,12 @@ impl App {
             }
             let disks = self.load_disks();
             self.lists_stale = true;
-            return Task::batch([disks, self.catch_up()]);
+            let lists = self.catch_up();
+            let done = match self.review.as_ref().is_some_and(Review::quiet) {
+                true => self.close_review(),
+                false => Task::none(),
+            };
+            return Task::batch([disks, lists, done]);
         };
         let (how, home) = (review.how, self.home.clone());
         let path = target.path.clone();
@@ -1056,17 +1084,7 @@ impl App {
                 if self.review.as_ref().is_some_and(|r| {
                     !matches!(r.stage, Stage::Removing { .. } | Stage::AdminRemoving)
                 }) {
-                    let removed_any = self.review.take().is_some_and(|r| !r.removed.is_empty());
-                    if let Some((walk, root)) = self.pending_admin.take() {
-                        // Read before the removals, it would show them again.
-                        if removed_any {
-                            self.note = Some(
-                                "The administrator scan ended before the removal. Scan again to see the result.".into(),
-                            );
-                        } else {
-                            return self.show_admin_walk(walk, &root);
-                        }
-                    }
+                    return self.close_review();
                 }
             }
             Message::ReviewAdmin => {
@@ -1247,7 +1265,19 @@ impl App {
                 }
             }
             Message::CopyText(text) => return cosmic::iced::clipboard::write(text),
-            Message::Key(k) => return self.shortcut(k),
+            // Nothing behind the dialog answers a key.
+            Message::Key(k) if self.review.is_none() => return self.shortcut(k),
+            Message::Key(_) => {}
+            Message::Enter => return self.enter(),
+            Message::FocusDialog => {
+                return cosmic::widget::button::focus(view::DIALOG_MAIN.clone());
+            }
+            Message::CloseToast(id) => self.toasts.remove(id),
+            Message::Undo(number, toast) => {
+                self.toasts.remove(toast);
+                return self.undo(number);
+            }
+            Message::Restored(scan_id, results) => return self.restored(scan_id, results),
             Message::Note(note) => self.note = note,
             Message::Menu => self.menu_open = !self.menu_open,
             Message::Drawer(drawer) => self.toggle_drawer(drawer),
@@ -1360,7 +1390,12 @@ fn shortcut_for(event: event::Event, status: event::Status, _: window::Id) -> Op
     if status == event::Status::Captured {
         return None;
     }
-    keys::shortcut(&key, modifiers).map(Message::Key)
+    let shortcut = keys::shortcut(&key, modifiers)?;
+    let enter = key == keyboard::Key::Named(keyboard::key::Named::Enter);
+    Some(match shortcut {
+        Shortcut::Open if enter => Message::Enter,
+        other => Message::Key(other),
+    })
 }
 
 impl Application for App {
@@ -1410,6 +1445,10 @@ impl Application for App {
             search_gen: 0,
             pending_admin: None,
             pending_removals: Vec::new(),
+            pending_restores: Vec::new(),
+            toasts: Toasts::new(Message::CloseToast),
+            undo: Vec::new(),
+            undo_count: 0,
             lists_stale: false,
             closing: false,
             disks_gen: 0,
@@ -1485,7 +1524,7 @@ impl Application for App {
 
     fn on_escape(&mut self) -> Task<Message> {
         if self.review.is_some() {
-            return self.handle(Message::ReviewClose);
+            return self.stepping(Self::escape_review);
         }
         if self.menu_open {
             self.menu_open = false;
@@ -1529,7 +1568,7 @@ impl Application for App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         let start = Instant::now();
-        let task = self.handle(message);
+        let task = self.stepping(|app| app.handle(message));
         // Every piece of unfinished work answers with a message, so a waiting close is seen here.
         if self.closing && crate::leave::idle() {
             crate::leave::leave();
@@ -1556,7 +1595,7 @@ impl Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        view::page(self)
+        toaster::toaster(&self.toasts, view::page(self))
     }
 }
 

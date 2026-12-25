@@ -1,8 +1,11 @@
 //! The review step between marking and removing: a list to untick, the choice
 //! of trash or permanent removal, a second confirmation for permanent, then
-//! removal one item at a time. Items that failed only for lack of permission
+//! removal one item at a time. When nothing went wrong the dialog closes by
+//! itself and a toast tells what was done, with Undo for what is in the Trash. Items that failed only for lack of permission
 //! can then be deleted with administrator rights, after their own yes.
 
+use crate::view::items;
+use scanner::format_size;
 use scanner::fs_filter::MountTable;
 use scanner::{Failure, NodeId, NodeKind, Removal, Target};
 use std::path::{Path, PathBuf};
@@ -37,6 +40,15 @@ pub enum Stage {
     AdminRemoving,
 }
 
+/// What a key does to the dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Trash,
+    Back,
+    AdminBack,
+    Close,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Review {
     pub items: Vec<Item>,
@@ -46,8 +58,11 @@ pub struct Review {
     pub freed: u64,
     pub failed: Vec<(PathBuf, Failure)>,
     pub stopping: bool,
-    /// Items deleted with administrator rights.
+    /// Those of `removed` that went to the Trash.
+    trashed: Vec<NodeId>,
+    /// Items deleted with administrator rights, and their size.
     pub admin_removed: usize,
+    admin_freed: u64,
     /// Why the administrator step did not run.
     pub admin_error: Option<String>,
 }
@@ -79,7 +94,9 @@ impl Review {
             freed: 0,
             failed: Vec::new(),
             stopping: false,
+            trashed: Vec::new(),
             admin_removed: 0,
+            admin_freed: 0,
             admin_error: None,
         }
     }
@@ -163,6 +180,9 @@ impl Review {
             Ok(()) => {
                 self.removed.push(item.id);
                 self.freed += item.size;
+                if self.how == Removal::Trash {
+                    self.trashed.push(item.id);
+                }
             }
             Err(e) => {
                 if e.newest.is_some() {
@@ -224,6 +244,7 @@ impl Review {
                     self.failed.remove(at);
                     self.removed.push(item.id);
                     self.freed += item.size;
+                    self.admin_freed += item.size;
                     self.admin_removed += 1;
                 }
                 Some(message) => {
@@ -235,6 +256,72 @@ impl Review {
                 }
             }
         }
+    }
+
+    /// Enter presses the main button. It never deletes, so where the main
+    /// button does, Enter does nothing.
+    pub fn enter(&self) -> Option<Answer> {
+        match self.stage {
+            Stage::Choose => self.acting(Removal::Trash).next().map(|_| Answer::Trash),
+            Stage::Done => Some(Answer::Close),
+            _ => None,
+        }
+    }
+
+    /// Escape goes back one step. A removal under way only stops by its
+    /// button.
+    pub fn escape(&self) -> Option<Answer> {
+        match self.stage {
+            Stage::Choose | Stage::Done => Some(Answer::Close),
+            Stage::Confirm => Some(Answer::Back),
+            Stage::ConfirmAdmin => Some(Answer::AdminBack),
+            Stage::Removing { .. } | Stage::AdminRemoving => None,
+        }
+    }
+
+    /// Finished with nothing the dialog has to stay for.
+    pub fn quiet(&self) -> bool {
+        self.stage == Stage::Done && self.failed.is_empty() && self.admin_error.is_none()
+    }
+
+    /// What was done, `None` when nothing was. Only deleting frees space; what
+    /// is in the Trash still takes it.
+    pub fn removed_text(&self) -> Option<String> {
+        let as_user = self.removed.len() - self.admin_removed;
+        let mut parts = Vec::new();
+        if as_user > 0 {
+            let verb = match self.how {
+                Removal::Trash => "moved to the Trash",
+                Removal::Permanent => "deleted",
+            };
+            parts.push(format!("{} {verb}", items(as_user as u64)));
+        }
+        if self.admin_removed > 0 {
+            parts.push(format!(
+                "{} deleted as administrator",
+                items(self.admin_removed as u64)
+            ));
+        }
+        let freed = match self.how {
+            Removal::Trash => (self.admin_removed > 0).then_some(self.admin_freed),
+            Removal::Permanent => (!self.removed.is_empty()).then_some(self.freed),
+        };
+        if let Some(freed) = freed {
+            parts.push(format!("{} freed", format_size(freed)));
+        }
+        (!parts.is_empty()).then(|| parts.join(", "))
+    }
+
+    /// What went to the Trash, as it was, the last moved first.
+    pub fn in_the_trash(&self) -> Vec<(NodeId, Target)> {
+        self.trashed
+            .iter()
+            .rev()
+            .filter_map(|&id| {
+                let item = self.items.iter().find(|i| i.id == id)?;
+                Some((id, item.target.clone()))
+            })
+            .collect()
     }
 
     /// Items done so far, and how many will be done in all.
@@ -477,6 +564,133 @@ mod tests {
             [PathBuf::from("/home/u/b")],
             "the rest can be tried again"
         );
+    }
+
+    #[test]
+    fn enter_presses_the_main_button_and_never_one_that_deletes() {
+        let mut r = review(&["/home/u/a"]);
+        assert_eq!(r.enter(), Some(Answer::Trash));
+        r.toggle(0);
+        assert_eq!(r.enter(), None, "nothing chosen");
+        r.toggle(0);
+        r.go(Removal::Permanent);
+        assert_eq!(r.enter(), None, "the second yes");
+        r.back();
+        r.go(Removal::Trash);
+        assert_eq!(r.enter(), None, "under way");
+        let a = r.take_next().unwrap();
+        r.finished(
+            &a.path,
+            Err(Failure {
+                message: "a: Permission denied".into(),
+                denied: true,
+                newest: None,
+            }),
+        );
+        r.take_next();
+        assert_eq!(r.enter(), Some(Answer::Close));
+        r.ask_admin();
+        assert_eq!(r.enter(), None, "deleting as administrator");
+
+        let only = review(&["/mnt/d/.Trash-1000"]);
+        assert_eq!(only.enter(), None, "only permanent removal is left");
+    }
+
+    #[test]
+    fn escape_goes_back_one_step() {
+        let mut r = review(&["/home/u/a"]);
+        assert_eq!(r.escape(), Some(Answer::Close));
+        r.go(Removal::Permanent);
+        assert_eq!(r.escape(), Some(Answer::Back));
+        r.confirm();
+        assert_eq!(r.escape(), None, "under way");
+        let a = r.take_next().unwrap();
+        r.finished(
+            &a.path,
+            Err(Failure {
+                message: "a: Permission denied".into(),
+                denied: true,
+                newest: None,
+            }),
+        );
+        r.take_next();
+        assert_eq!(r.escape(), Some(Answer::Close));
+        r.ask_admin();
+        assert_eq!(r.escape(), Some(Answer::AdminBack));
+        r.start_admin();
+        assert_eq!(r.escape(), None, "waiting for the password");
+    }
+
+    #[test]
+    fn a_clean_move_to_the_trash_needs_no_window_and_frees_nothing() {
+        let mut r = review(&["/home/u/a", "/home/u/b"]);
+        r.go(Removal::Trash);
+        while let Some(t) = r.take_next() {
+            r.finished(&t.path, Ok(()));
+        }
+        assert!(r.quiet());
+        assert_eq!(r.removed_text().unwrap(), "2 items moved to the Trash");
+        let back: Vec<_> = r.in_the_trash().into_iter().map(|(id, t)| (id, t.path)).collect();
+        assert_eq!(
+            back,
+            [(2, PathBuf::from("/home/u/b")), (1, "/home/u/a".into())]
+        );
+    }
+
+    #[test]
+    fn deleting_says_what_it_freed_and_offers_nothing_back() {
+        let mut r = review(&["/home/u/a"]);
+        r.go(Removal::Permanent);
+        r.confirm();
+        let a = r.take_next().unwrap();
+        r.finished(&a.path, Ok(()));
+        r.take_next();
+        assert!(r.quiet());
+        assert_eq!(r.removed_text().unwrap(), "1 item deleted, 10 B freed");
+        assert!(r.in_the_trash().is_empty());
+    }
+
+    #[test]
+    fn a_failure_keeps_the_window_and_the_rest_can_still_come_back() {
+        let mut r = review(&["/home/u/a", "/home/u/b", "/home/u/c"]);
+        r.go(Removal::Trash);
+        let a = r.take_next().unwrap();
+        r.finished(&a.path, Ok(()));
+        let denied = |r: &mut Review| {
+            let t = r.take_next().unwrap();
+            r.finished(
+                &t.path,
+                Err(Failure {
+                    message: "Permission denied".into(),
+                    denied: true,
+                    newest: None,
+                }),
+            );
+        };
+        denied(&mut r);
+        denied(&mut r);
+        r.take_next();
+        assert!(!r.quiet());
+        r.ask_admin();
+        r.start_admin();
+        r.admin_finished((vec![("/home/u/b".into(), None)], None));
+        assert!(!r.quiet(), "c is still there");
+        assert_eq!(
+            r.removed_text().unwrap(),
+            "1 item moved to the Trash, 1 item deleted as administrator, 10 B freed"
+        );
+        assert_eq!(r.in_the_trash().len(), 1, "not what was deleted");
+    }
+
+    #[test]
+    fn an_administrator_step_that_did_not_run_keeps_the_window() {
+        let mut r = review(&["/home/u/a"]);
+        r.go(Removal::Trash);
+        let a = r.take_next().unwrap();
+        r.finished(&a.path, Ok(()));
+        r.take_next();
+        r.admin_error = Some("Not authorized".into());
+        assert!(!r.quiet());
     }
 
     #[test]

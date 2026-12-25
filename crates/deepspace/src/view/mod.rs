@@ -31,6 +31,7 @@ mod start;
 use about::menu;
 pub(crate) use about::{drawer, info as about_info};
 pub use dialog::review;
+pub(crate) use dialog::DIALOG_MAIN;
 use dialog::*;
 use duplicates::*;
 use finder::*;
