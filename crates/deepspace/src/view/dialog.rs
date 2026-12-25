@@ -1,4 +1,5 @@
 use super::*;
+use crate::named::alone;
 use crate::review::Item;
 use std::sync::LazyLock;
 
@@ -37,6 +38,12 @@ pub(crate) fn review_bar(app: &App) -> Element<'_, Message> {
 /// delete, the way back.
 pub(crate) static DIALOG_MAIN: LazyLock<widget::Id> =
     LazyLock::new(|| widget::Id::new("review-main"));
+
+/// `b` as the button the keyboard starts on. The buttons beside it differ from
+/// step to step.
+fn starts_on<'a>(b: button::TextButton<'a, Message>) -> Element<'a, Message> {
+    alone(b.id(DIALOG_MAIN.clone()))
+}
 
 /// The height of the review's list, whatever is ticked in it.
 fn list_height(r: &Review) -> Length {
@@ -131,20 +138,22 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     // With nothing to move, the keyboard waits on Cancel.
                     let cancel = button::standard("Cancel").on_press(Message::ReviewClose);
                     if movable == 0 {
-                        cancel.id(DIALOG_MAIN.clone())
+                        starts_on(cancel)
                     } else {
-                        cancel
+                        cancel.into()
                     }
                 });
             if chosen > 0 && movable == 0 {
                 d.primary_action(permanent).into()
             } else {
                 let size = format_size(r.acting(Removal::Trash).map(|i| i.size).sum());
-                let mut trash = button::suggested(format!("Move to Trash ({size})"))
+                let trash = button::suggested(format!("Move to Trash ({size})"))
                     .on_press_maybe((movable > 0).then_some(Message::ReviewGo(Removal::Trash)));
-                if movable > 0 {
-                    trash = trash.id(DIALOG_MAIN.clone());
-                }
+                let trash = if movable > 0 {
+                    starts_on(trash)
+                } else {
+                    trash.into()
+                };
                 d.primary_action(trash).tertiary_action(permanent).into()
             }
         }
@@ -165,11 +174,9 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 button::destructive(format!("Delete {total} permanently"))
                     .on_press(Message::ReviewConfirm),
             )
-            .secondary_action(
-                button::standard("Back")
-                    .on_press(Message::ReviewBack)
-                    .id(DIALOG_MAIN.clone()),
-            )
+            .secondary_action(starts_on(
+                button::standard("Back").on_press(Message::ReviewBack),
+            ))
             .into(),
         Stage::Removing { .. } => {
             let (done, all) = r.progress();
@@ -225,11 +232,9 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                         .on_press(Message::ReviewAdmin),
                 );
             }
-            d.primary_action(
-                button::suggested("Close")
-                    .on_press(Message::ReviewClose)
-                    .id(DIALOG_MAIN.clone()),
-            )
+            d.primary_action(starts_on(
+                button::suggested("Close").on_press(Message::ReviewClose),
+            ))
             .into()
         }
         Stage::ConfirmAdmin => {
@@ -257,11 +262,9 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     button::destructive(format!("Delete {size} permanently"))
                         .on_press(Message::ReviewAdminGo),
                 )
-                .secondary_action(
-                    button::standard("Back")
-                        .on_press(Message::ReviewAdminBack)
-                        .id(DIALOG_MAIN.clone()),
-                )
+                .secondary_action(starts_on(
+                    button::standard("Back").on_press(Message::ReviewAdminBack),
+                ))
                 .into()
         }
         Stage::AdminRemoving => d

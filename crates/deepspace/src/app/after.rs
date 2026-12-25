@@ -183,7 +183,9 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::Flags;
+    use crate::named::screen::Screen;
     use crate::review::Stage;
+    use crate::view;
     use cosmic::app::Core;
     use cosmic::Application;
     use scanner::fs_filter::MountTable;
@@ -225,6 +227,56 @@ mod tests {
             &MountTable::from_mountinfo(""),
         ));
         path
+    }
+
+    /// Every step of the dialog, from every other: the button the keyboard starts on has it in the first frame.
+    #[test]
+    fn the_keyboard_is_on_the_dialogs_button_after_every_step() {
+        let (_dir, mut app, id) = app();
+        review(&mut app, id);
+        let asked = app.review.take().unwrap();
+        let with = |change: &dyn Fn(&mut Review)| {
+            let mut r = asked.clone();
+            change(&mut r);
+            r
+        };
+        let trash = |r: &mut Review| r.items[0].in_trash = true;
+        let fail = |denied: bool| {
+            move |r: &mut Review| {
+                r.stage = Stage::Done;
+                r.failed.push((
+                    r.items[0].target.path.clone(),
+                    Failure {
+                        message: "a: no".into(),
+                        denied,
+                        newest: None,
+                    },
+                ));
+            }
+        };
+        let steps = [
+            ("choose", with(&|_| ())),
+            ("nothing chosen", with(&|r| r.toggle(0))),
+            ("in the Trash", with(&trash)),
+            ("confirm", with(&|r| r.stage = Stage::Confirm)),
+            ("removing", with(&|r| r.stage = Stage::Removing { next: 0 })),
+            ("done", with(&fail(false))),
+            ("done, denied", with(&fail(true))),
+            ("confirm admin", with(&|r| r.stage = Stage::ConfirmAdmin)),
+            ("admin", with(&|r| r.stage = Stage::AdminRemoving)),
+        ];
+        let main = &view::DIALOG_MAIN;
+        for (from, a) in &steps {
+            for (to, b) in &steps {
+                let mut screen = Screen::new(900.0, 700.0);
+                screen.show(view::review(&app, a), Some(main));
+                let first = screen.show(view::review(&app, b), Some(main));
+                let next = screen.show(view::review(&app, b), None);
+                let want = !matches!(b.stage, Stage::Removing { .. } | Stage::AdminRemoving);
+                let want = want.then(|| (**main).clone());
+                assert_eq!((first, next), (want.clone(), want), "{from} to {to}");
+            }
+        }
     }
 
     fn stage(app: &App) -> Option<Stage> {

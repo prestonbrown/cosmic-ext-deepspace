@@ -9,6 +9,7 @@ pub mod dupes;
 pub mod keys;
 pub mod leave;
 pub mod lists;
+mod named;
 pub mod pagechart;
 pub mod prefs;
 pub mod preview;
