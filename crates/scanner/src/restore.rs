@@ -36,7 +36,7 @@ fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
     let (parent, name) = resolve(&target.path).map_err(|_| gone())?;
     let back = parent.join(&name);
     let Some((held, info)) = trashes.iter().find_map(|t| find(t, &back, target)) else {
-        return Err(format!("{shown}: it is no longer in the Trash"));
+        return Err(format!("{shown}: it was not found in the Trash"));
     };
     move_new(&held, &back).map_err(|e| match e.kind() {
         io::ErrorKind::AlreadyExists => {
@@ -227,7 +227,7 @@ mod tests {
             ..first
         };
         let e = restore_from(&[root.join("Trash")], &elsewhere).unwrap_err();
-        assert!(e.contains("no longer in the Trash"), "{e}");
+        assert!(e.contains("not found in the Trash"), "{e}");
         assert!(!root.join("docs/other").exists());
     }
 }
