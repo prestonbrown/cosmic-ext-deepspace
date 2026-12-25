@@ -20,7 +20,7 @@ pub(crate) fn info() -> About {
         .license("GPL-3.0-or-later")
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
-            ("Repository", REPOSITORY.to_string()),
+            ("Source code", REPOSITORY.to_string()),
             ("Support", format!("{REPOSITORY}/issues")),
         ])
 }
