@@ -8,9 +8,10 @@
 use cosmic::widget;
 use cosmic::Element;
 
-/// `named` in a row of its own. The row takes the size of what is in it.
-pub fn alone<'a, M: 'a>(named: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    widget::row::with_capacity(1).push(named).into()
+/// `named` in a parent of its own, which has its size and adds nothing to it. A mouse area that listens to nothing is
+/// such a parent. A row would be taken for any other row that stood at the same place, with the state of what was in it.
+pub fn alone<'a, M: Clone + 'a>(named: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    widget::mouse_area(named).into()
 }
 
 /// A window without a desktop, which keeps the widgets' state from one view to the next as the real one does.
@@ -97,6 +98,25 @@ mod tests {
         screen.show(page(false), Some(&id));
         for line in [true, true, false, false] {
             assert_eq!(screen.show(page(line), None), Some(id.clone()));
+        }
+    }
+
+    #[test]
+    fn a_field_keeps_the_keyboard_when_it_takes_the_place_of_a_row() {
+        let id = Id::new("field");
+        let page = |rows: usize| -> Element<'_, ()> {
+            let row = |_| widget::row::with_capacity(1).push(widget::text::body("row"));
+            let field = widget::text_input("", "").id(id.clone()).on_input(|_| ());
+            (0..rows)
+                .map(row)
+                .fold(widget::column::with_capacity(3), |c, r| c.push(r))
+                .push(alone(field))
+                .into()
+        };
+        let mut screen = Screen::new(400.0, 300.0);
+        screen.show(page(2), Some(&id));
+        for rows in [1, 1, 2, 0] {
+            assert_eq!(screen.show(page(rows), None), Some(id.clone()), "{rows}");
         }
     }
 
