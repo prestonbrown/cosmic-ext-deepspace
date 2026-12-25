@@ -36,9 +36,6 @@ fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
     let gone = || format!("{shown}: its folder is gone; it is still in the Trash");
     let (parent, name) = resolve(&target.path).map_err(|_| gone())?;
     let back = parent.join(&name);
-    if !parent.is_dir() {
-        return Err(gone());
-    }
     let Some((held, info)) = trashes.iter().find_map(|t| find(t, &back, target)) else {
         return Err(format!("{shown}: it is no longer in the Trash"));
     };
