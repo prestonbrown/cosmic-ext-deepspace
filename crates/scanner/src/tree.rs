@@ -157,6 +157,25 @@ impl Tree {
         }
     }
 
+    /// Takes back [`Tree::remove`]. When several were removed, take them
+    /// back newest first.
+    pub fn restore(&mut self, id: NodeId) {
+        let n = &mut self.nodes[id as usize];
+        if n.flags & REMOVED == 0 {
+            return;
+        }
+        n.flags &= !REMOVED;
+        let (allocated, apparent, count) = (n.allocated, n.apparent, n.entries + 1);
+        let mut cur = n.parent;
+        while cur != NO_PARENT {
+            let n = &mut self.nodes[cur as usize];
+            n.allocated += allocated;
+            n.apparent += apparent;
+            n.entries += count;
+            cur = n.parent;
+        }
+    }
+
     /// False once the item or a folder above it has been removed.
     pub fn is_live(&self, id: NodeId) -> bool {
         self.ancestors(id)
@@ -539,6 +558,24 @@ mod tests {
             &listing(&[("x", NodeKind::File, 10, 9), ("y", NodeKind::File, 30, 29)]),
         );
         t
+    }
+
+    #[test]
+    fn restoring_takes_a_removal_back() {
+        let mut t = sample();
+        let totals = |t: &Tree| {
+            [ROOT, 1].map(|id| (t.size(id, SizeMode::Allocated), t.entries(id)))
+        };
+        assert_eq!(totals(&t), [(47, 4), (41, 2)]);
+        t.restore(3);
+        assert_eq!(totals(&t), [(47, 4), (41, 2)], "it was never removed");
+        t.remove(3);
+        t.remove(1);
+        assert_eq!(t.size(ROOT, SizeMode::Allocated), 6);
+        t.restore(1);
+        t.restore(3);
+        assert!(t.is_live(3));
+        assert_eq!(totals(&t), [(47, 4), (41, 2)]);
     }
 
     #[test]

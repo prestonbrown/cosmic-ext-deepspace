@@ -389,7 +389,7 @@ fn remove_unless(
 }
 
 /// The user's data folder, which holds the home Trash.
-fn data_home(home: &Path) -> PathBuf {
+pub(crate) fn data_home(home: &Path) -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -482,7 +482,7 @@ pub fn home_of(uid: u32) -> Option<PathBuf> {
 }
 
 /// The canonical parent folder and the name inside it.
-fn resolve(path: &Path) -> Result<(PathBuf, OsString), Failure> {
+pub(crate) fn resolve(path: &Path) -> Result<(PathBuf, OsString), Failure> {
     let flat: PathBuf = path.components().collect();
     let name = flat.file_name().ok_or("The path has no name")?.to_owned();
     let parent = flat.parent().ok_or("The path has no folder")?;

@@ -16,6 +16,7 @@ pub mod format;
 pub mod fs_filter;
 pub mod history;
 pub mod remove;
+pub mod restore;
 mod rmtree;
 pub mod size;
 pub mod tree;
@@ -40,6 +41,7 @@ pub use history::{changes, Change, Snapshot};
 pub use remove::{
     admin_refusal, in_trash, is_trash_folder, refusal, remove, Failure, FileState, Removal, Target,
 };
+pub use restore::restore;
 pub use size::SizeMode;
 pub use tree::{Largest, NodeId, Tree, ROOT};
 pub use types::{
