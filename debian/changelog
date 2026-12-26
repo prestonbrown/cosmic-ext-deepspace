@@ -9,7 +9,7 @@ cosmic-ext-deepspace (0.1.3) unstable; urgency=medium
   * A file that could not be moved to the Trash shows a plain reason.
   * About says "Source code".
 
- -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sat, 26 Dec 2026 12:00:00 -0500
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Fri, 25 Dec 2026 12:00:00 -0500
 
 cosmic-ext-deepspace (0.1.2) unstable; urgency=medium
 
