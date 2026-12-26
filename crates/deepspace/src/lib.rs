@@ -1,3 +1,8 @@
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+#[path = "../../scanner/src/say.rs"]
+mod say;
 pub mod actions;
 pub mod admin;
 pub mod app;

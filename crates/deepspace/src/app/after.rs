@@ -101,7 +101,7 @@ impl App {
         };
         let Undo { scan_id, items, .. } = self.undo.remove(at);
         let home = self.home.clone();
-        eprintln!("{} putting {} items back", clock(), items.len());
+        say!("{} putting {} items back", clock(), items.len());
         let unfinished = Unfinished::start();
         Task::perform(
             async move {
@@ -129,7 +129,7 @@ impl App {
     ) -> Task<Message> {
         let failed: Vec<&String> = results.iter().filter_map(|r| r.2.as_ref().err()).collect();
         if let Some(first) = failed.first() {
-            eprintln!("{} {} items not put back", clock(), failed.len());
+            say!("{} {} items not put back", clock(), failed.len());
             self.note = Some(match failed.len() - 1 {
                 0 => (*first).clone(),
                 more => format!("{first} (and {more} more)"),

@@ -2,6 +2,7 @@
 
 ## 0.1.3 (2026-12-26)
 
+- Keeps running when its log cannot be written.
 - A removal with no problems shows a short message instead of a window. Moving to the Trash can be undone there.
 - Enter moves to the Trash and closes the result, and never deletes. Escape goes back one step.
 - Arrow keys, Enter and Delete no longer act on the list behind a dialog.

@@ -143,7 +143,7 @@ fn terminal_cmd(stem: &str, bin: PathBuf, dir: &Path) -> Command {
 pub async fn reveal_in_file_manager(path: &Path) {
     if show_items(path).await.is_err() {
         let now = crate::app::clock();
-        eprintln!("{now} FileManager1 ShowItems failed; opening the folder with xdg-open");
+        say!("{now} FileManager1 ShowItems failed; opening the folder with xdg-open");
         let target = path.parent().unwrap_or(path);
         if let Err(e) = Command::new("xdg-open")
             .arg(target)
@@ -151,7 +151,7 @@ pub async fn reveal_in_file_manager(path: &Path) {
             .stderr(Stdio::null())
             .spawn()
         {
-            eprintln!(
+            say!(
                 "{} xdg-open fallback failed: {}",
                 crate::app::clock(),
                 e.kind()

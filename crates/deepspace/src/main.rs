@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
 use clap::Parser;
 use cosmic::iced::{Limits, Size};
 use deepspace::app::{App, Flags};

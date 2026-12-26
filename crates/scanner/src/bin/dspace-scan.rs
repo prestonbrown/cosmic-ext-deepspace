@@ -1,3 +1,9 @@
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+#[path = "../say.rs"]
+mod say;
+
 use clap::Parser;
 use scanner::event::{Done, Node, NodeKind, Progress, ScanError};
 use scanner::{
@@ -52,7 +58,7 @@ fn main() {
             // consumer went away (e.g. `dspace-scan ~ | head`): not an error
             std::process::exit(0);
         }
-        eprintln!("dspace-scan: {e}");
+        say!("dspace-scan: {e}");
         std::process::exit(1);
     }
 }
@@ -97,12 +103,17 @@ fn run(args: &Args) -> std::io::Result<()> {
             });
             write!(out, "{}", event_to_line(&ev))?;
         } else if stderr_tty {
-            eprint!("\r  {} entries  {} ", p.entries, format_size(p.bytes));
+            let _ = write!(
+                std::io::stderr(),
+                "\r  {} entries  {} ",
+                p.entries,
+                format_size(p.bytes)
+            );
         }
     }
     walk.wait();
     if stderr_tty {
-        eprintln!();
+        say!("");
     }
     let elapsed = walk.progress().elapsed;
 
@@ -115,7 +126,7 @@ fn run(args: &Args) -> std::io::Result<()> {
             });
             write!(out, "{}", event_to_line(&ev))?;
         } else {
-            eprintln!("skipped {}: {}", tree.path(*dir).display(), message);
+            say!("skipped {}: {}", tree.path(*dir).display(), message);
         }
     }
     // A folder that could not be read at all leaves no tree to show.

@@ -353,7 +353,7 @@ impl App {
         {
             recents::push_recent(&mut self.recents, walk.tree().root_path());
             if let Err(e) = recents::save(&self.recents) {
-                eprintln!("{} recent folders not saved: {}", clock(), e.kind());
+                say!("{} recent folders not saved: {}", clock(), e.kind());
             }
             let mode = self.browse.mode;
             self.browse = Browse {
@@ -475,7 +475,7 @@ impl App {
                 })
                 .await;
                 if let Ok(Err(e)) = done {
-                    eprintln!("{} choices not saved: {}", clock(), e.kind());
+                    say!("{} choices not saved: {}", clock(), e.kind());
                 }
             },
             |()| cosmic::Action::App(Message::Saved),
@@ -775,7 +775,7 @@ impl App {
             .find(|i| i.target.path == path)
             .map_or(0, |i| i.size);
         let guard = self.removal_guard();
-        eprintln!("{} removing 1 item of {size} bytes ({how:?})", clock());
+        say!("{} removing 1 item of {size} bytes ({how:?})", clock());
         let unfinished = Unfinished::start();
         Task::perform(
             async move {
@@ -794,7 +794,7 @@ impl App {
     }
 
     fn show_admin_walk(&mut self, walk: Arc<Walk>, root: &Path) -> Task<Message> {
-        eprintln!("{} showing the administrator scan", clock());
+        say!("{} showing the administrator scan", clock());
         let disks = self.show_walk(walk);
         self.scan_root = Some(root.to_path_buf());
         self.as_admin = true;
@@ -971,7 +971,7 @@ impl App {
             Message::Grew(scan_id, grew) => {
                 if scan_id == self.scan_id {
                     if grew.error.is_some() {
-                        eprintln!("{} the scan history could not be used", clock());
+                        say!("{} the scan history could not be used", clock());
                     }
                     self.grew = Some(grew);
                 }
@@ -1106,7 +1106,7 @@ impl App {
                     return Task::none();
                 }
                 let guard = self.removal_guard();
-                eprintln!(
+                say!(
                     "{} deleting {} items as administrator",
                     clock(),
                     targets.len()
@@ -1126,7 +1126,7 @@ impl App {
             }
             Message::AdminRemoved(result) => {
                 if result.1.is_some() {
-                    eprintln!("{} the administrator removal failed", clock());
+                    say!("{} the administrator removal failed", clock());
                 }
                 let Some(r) = &mut self.review else {
                     return Task::none();
@@ -1150,7 +1150,7 @@ impl App {
                 self.admin_progress = progress.clone();
                 let history = recents::state_dir().join("history");
                 let scan_id = self.scan_id;
-                eprintln!("{} administrator scan started", clock());
+                say!("{} administrator scan started", clock());
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
@@ -1179,7 +1179,7 @@ impl App {
                 }
                 match result {
                     Ok((walk, root)) => {
-                        eprintln!("{} administrator scan done", clock());
+                        say!("{} administrator scan done", clock());
                         // Removal works on ids of the tree on screen, so the
                         // new tree waits for the review to close.
                         if self.review.is_some() {
@@ -1198,7 +1198,7 @@ impl App {
                     } else {
                         "other error"
                     };
-                    eprintln!("{} 1 item not removed: {why}", clock());
+                    say!("{} 1 item not removed: {why}", clock());
                 }
                 let ok = result.is_ok();
                 if let Some(r) = &mut self.review {
@@ -1584,7 +1584,7 @@ impl Application for App {
         if let Some(t) = &mut self.timing {
             t.worst = t.worst.max(start.elapsed());
             if t.since.elapsed() > Duration::from_millis(500) {
-                eprintln!("{} slowest update {:.2?}", clock(), t.worst);
+                say!("{} slowest update {:.2?}", clock(), t.worst);
                 *t = Timing {
                     worst: Duration::ZERO,
                     since: Instant::now(),

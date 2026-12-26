@@ -2,6 +2,12 @@
 //! Started through pkexec; reads the items on stdin, one JSON line each,
 //! and answers one line per item. Every safety check runs here again.
 
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+#[path = "../say.rs"]
+mod say;
+
 use std::io::{stdin, stdout, BufWriter};
 use std::path::PathBuf;
 
@@ -18,13 +24,13 @@ fn main() {
     let home = match caller_home() {
         Ok(h) => h,
         Err(e) => {
-            eprintln!("dspace-remove: {e}");
+            say!("dspace-remove: {e}");
             std::process::exit(2);
         }
     };
     let out = BufWriter::new(stdout().lock());
     if let Err(e) = scanner::elevated::serve(stdin().lock(), out, &home) {
-        eprintln!("dspace-remove: {e}");
+        say!("dspace-remove: {e}");
         std::process::exit(1);
     }
 }
